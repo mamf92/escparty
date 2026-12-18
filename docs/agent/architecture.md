@@ -5,38 +5,70 @@ moving files between folders.
 
 ## `src/pages/`
 
-Most screens live here: `Home.tsx`, `SelectDifficulty.tsx`,
+Most screens live here: `Home.tsx` (`/`: the big disco ball, "Host a
+party", "Join a party" and a quiet "Play a quiz solo" link),
+`HostParty.tsx` (`/host`: host a quiz, which opens `/multiplayer` straight
+on hosting, a scoreboard party, `/party/new`, or a party night, `/n/new`), `JoinParty.tsx` (`/join`:
+one code field that goes at the fourth letter, plus a QR scanner,
+`components/QrScanner.tsx`; `utils/joinCode.ts` looks the code up as a quiz
+room, a party night and a party and opens whichever has it), `SelectDifficulty.tsx`,
 `QuizLibrary.tsx` (`/quizzes`, your saved quizzes and every premade one,
 to play solo, host, or take into the builder), `QuizBuilder.tsx`
 (`/quizzes/new`, `/quizzes/edit/:quizId`: bank picker, question editor,
 order and break setting, save),
 `MultiplayerLobby.tsx`, `Lobby.tsx`, `MidQuizScoreboard.tsx`,
 `HostObserverView.tsx`, `QuizResults.tsx`, `Scoreboard.tsx`,
-`UnderDevelopment.tsx`, and the scoreboard party's `PartyHome.tsx`
+`UnderDevelopment.tsx` (`/quiz` with no quiz named: says the page moved
+and opens the quiz library), and the scoreboard party's `PartyHome.tsx`
 (`/party`), `PartySetup.tsx` (`/party/new`), `PartyRoom.tsx`
 (`/party/:code`), `PartyScreen.tsx` (`/party/:code/screen`) and
 `PartyAwards.tsx` (`/party/:code/awards`); see
-`docs/agent/scoreboard-party.md`. Routed from `src/App.tsx`, wrapped in
+`docs/agent/scoreboard-party.md`. The party night's `NightSetup.tsx`
+(`/n/new`), `NightHome.tsx` (`/n/:code`) and `NightScreen.tsx`
+(`/n/:code/screen`, the TV) are in `docs/agent/party-night.md`. `/join/:code` (also `JoinParty.tsx`) is the link the green room's QR code carries. Routed from `src/App.tsx`, wrapped in
 `MobileFrame` (see below) except the standalone `/fabric-ui` demo route and
-the party's big screen, which fills the window for a TV.
+the party's and the night's big screens, which fill the window for a TV.
 
 ## `src/components/`
 
 Mostly not small reusable pieces, despite the folder name:
 
 - `CalmPage.tsx` — page chrome (title, subtitle, footer, `CalmLink`,
-  `CalmNote`) for screens on the Calm surface, plus the shared
-  `src/styles/calm-page.css` that fits Calm into the phone frame. New
-  screens use it; see `docs/agent/theming.md`.
+  `CalmNote`) every screen renders through, in either theme; the surface
+  itself is `src/design/surface.css`. See
+  `docs/design/design-system.md`.
+
+- `Standings.tsx` — the room's standings as information rows (places shared
+  on a tie, as `placePlayers` in `src/utils/finale.ts`; the leader and your
+  own row raised), shared by the mid-quiz break and the host's view.
 
 - `PartyHostTools.tsx` — the host's tab in a scoreboard party: share the
   link, enter the real result, edit the running order, open the awards.
+- `NightStates.tsx` and `NightActivities.tsx` — the party night's shared
+  states (no night with that code, couldn't be reached) and its "Now on"
+  list (`docs/agent/party-night.md`).
+- `PartyStates.tsx` — the error states every party screen shares: no
+  party with that code ("Try another code") and a party that couldn't be
+  reached ("Try again"). Party page layout lives in `src/pages/party-calm.css`.
+- `ReelJoin.tsx` — joining a scoreboard party (`PartyRoom.tsx`) or a party
+  night (`NightHome.tsx`) on the `NamePicker` reel (#249): taken names off
+  the reel, "X was just taken. Spin again.", and a timed-out join kept and
+  retried with the same guest id and name. Each page passes its own write,
+  its pending-join storage and its error view.
 
 - `MobileFrame.tsx` — the phone-frame chrome every routed page renders inside
-  (except `/fabric-ui`).
-- `Quiz.tsx` — ~880 lines, the largest file in the app. Handles single-player
+  (except `/fabric-ui` and the big screen), with the app bar: the brand
+  (a link home) and the Sparkle mode switch. A page with something in
+  progress (a running quiz, a room this tab is in, a quiz being built)
+  registers a leave guard with `useLeaveGuard` (`src/hooks/`); the brand then
+  asks first (`ConfirmLeave`, shared with `LeaveQuiz`) and runs the page's own
+  `onLeave`, which cleans up and navigates. With no guard it goes straight home.
+- `Quiz.tsx` — ~700 lines, the largest file in the app. Handles single-player
   and multiplayer quiz flow, answer selection/scoring, and the multiplayer
-  progression timer. A change here is rarely "just a component change" —
+  progression timer. Its markup is in `src/components/quiz/`
+  (`QuestionPane`: the question and answer controls with their markers;
+  `QuizStatus`: "Question N of M", the points so far, the big clock (12, 10, 8, 7 ... 1 over its 10 seconds, said in real seconds) and then the verdict in words; tapping an answer is the answer, and solo shows the verdict 1.5s before moving on; `LeaveQuiz`: the way
+  out, which asks first), which are presentation only. A change here is rarely "just a component change" —
   read `docs/agent/multiplayer-sync.md` first if the change touches
   multiplayer behavior.
 
@@ -48,17 +80,10 @@ It's a parallel module with its own README (`src/fabric-ui/README.md`) and
 its own demo route (`/fabric-ui`), lazy-loaded so `three`/`@react-three/fiber`/
 `leva` never land in the main bundle. As of this writing it is a standalone
 proof-of-concept demo, not yet confirmed wired into the live app pages —
-check current usage before assuming it renders the real quiz flow. Design
-details belong in `.claude/skills/escparty-sparkle/`, not here.
-
-## `src/store/useGameStore.ts`
-
-A Zustand store. **Dead code** — not imported anywhere outside itself. Real
-session state (`playerId`, `playerName`, `isHost`, room code, etc.) is
-instead threaded through `localStorage`, `sessionStorage`, and router
-`location.state` directly inside the pages listed in `CLAUDE.md`'s Known
-Landmines section. Don't wire new code to this store without a migration
-plan that also removes the ad hoc storage it would duplicate.
+check current usage before assuming it renders the real quiz flow. Its
+colours are its own (`palette.ts`, the app's pre-design-system colours), so
+it is exempt from the design guard. Design details belong in
+`.claude/skills/escparty-sparkle/`, not here.
 
 ## `src/data/`
 
@@ -92,8 +117,11 @@ plan that also removes the ad hoc storage it would duplicate.
   Firestore `quizzes/`, and this device's "my quizzes" list in
   localStorage. See "Saved quizzes" in `firestore-data-model.md`.
 
-- `finale.ts` — the quiz finale (#67): final places with ties, and the
-  order the results page reveals them in.
+- `finale.ts` — the quiz finale (#67): final places with ties, the order
+  the results page reveals them in (`revealSteps`, `revealedCount`,
+  `revealDone`), what each tap says out loud (`revealAnnouncement`),
+  whether anyone leads (`someoneLeads`, shared with `Standings`) and a
+  score in words (`points`, "1 point").
 
 - `lobbyGate.ts` — when the lobby's host may start (#65): everyone ready,
   "Start anyway" before that, never an observer host with nobody to play.
@@ -103,6 +131,11 @@ plan that also removes the ad hoc storage it would duplicate.
   `partySession.ts` (this device's identity and ratings per party),
   `partyResults.ts` (what the party screens show) and `partyNames.ts` —
   the scoreboard party, see `docs/agent/scoreboard-party.md`.
+
+- `nightSession.ts` (this device's guest id and name per night, the last
+  night, a pending join) and `nightsFirestore.ts` (party nights, `nights/`: guests, name claims,
+  activities) and `freeCode.ts` (a 4-letter code free among rooms, parties
+  and nights) — see "Party nights" in `docs/agent/firestore-data-model.md`.
 
 - `roomsFirestore.ts` — the quiz rooms' Firestore API: room/player CRUD,
   the `onSnapshot`-based `listenToRoom`, the phase moves
@@ -123,6 +156,12 @@ plan that also removes the ad hoc storage it would duplicate.
   rendering the component, plus `bestKnownScore` (a multiplayer player's
   local score or the room's, whichever is higher, #63). Pure functions, no
   React, no Firestore.
+- `scoreHistory.ts` — `readScoreHistory()`, the solo score history
+  (`localStorage` `quizScores`) read forgivingly: a run needs only a
+  numeric score (missing details come back unknown), broken entries are
+  skipped and unreadable storage is an empty history (#174), plus
+  `formatRunDate()` ("16 May 2026" or "Unknown date"). The solo scoreboard
+  and the results page both read the history through it (#176).
 - `quizTiming.ts` — multiplayer question timing (#62): the 10s + 5s slot,
   `phaseAfterQuestion` (next question, mid-quiz break after every 5th, or
   results), `questionClock` (where a question is, given its
@@ -131,6 +170,12 @@ plan that also removes the ad hoc storage it would duplicate.
   `MidQuizScoreboard.tsx` and
   `advanceQuestion` in `roomsFirestore.ts`; `firestore.rules` hardcodes the
   same 15s slot.
+- `radioGroupKeys.ts` — arrow, Home and End keys plus the roving tab stop
+  for a radio group built from buttons (#177), used by the quiz library
+  and the quiz builder's lists.
+- `focusSoon.ts` — focus an element a frame later, once React has put it
+  (and the note describing it) on the page; used by the quiz library and
+  builder (#177).
 - `pathUtils.ts` — environment detection (`isDevelopmentEnvironment`,
   `isProductionPreview`) plus the base-path helper `getAssetPath`.
   `firebase.ts` uses both detection functions (but no base-path helper);
@@ -158,7 +203,8 @@ plan that also removes the ad hoc storage it would duplicate.
 - `useQuizTitle.ts` — a quiz key's title, reading a saved quiz someone
   else made from Firestore (the lobby and the multiplayer lobby).
 
-- `usePartyData.ts` — a party and all its ballots, live;
+- `useNightData.ts` — a party night and its roster, live (with a retry);
+  `usePartyData.ts` — a party and all its ballots, live;
   `useOwnBallot.ts` — this guest's ratings, kept on the device and saved
   (with retries) to Firestore.
 
@@ -175,18 +221,34 @@ Firebase app + Firestore init from `VITE_FIREBASE_*` env vars. Connects to
 the local emulator only when `isDevelopmentEnvironment()` is true **and**
 `VITE_USE_FIREBASE_EMULATOR=true`.
 
-## `src/styles/theme.ts`
+## `src/design/`
 
-The shared styled-components theme (colors, fonts) both design themes pull
-their tokens from. See `docs/agent/theming.md`.
+The design system (rules: `docs/design/design-system.md`). `tokens.css`
+holds every colour, font, size, radius, material and shadow (Sparkle,
+via `data-theme` on `<html>`, only changes the stage); `surface.css` draws
+the surface classes as cards, buttons, tiles and the black next step;
+`stage.css` places the stage behind the page;
+`base.css` the page chrome classes (`esc-title`, `esc-note`, `esc-link`),
+the theme switch and the forced-colours / more-contrast rules;
+`design-system.css` imports them all once, from `main.tsx`.
+`DesignThemeProvider`/`useDesignTheme` hold the active theme,
+`ThemeSwitch` is the app bar's Sparkle mode switch, `Stage` the
+decorative disco ball and Sparkle's sequin floor (canvas and WebGL, its
+maths in `stageLights.ts`), and `Surface.tsx` the `Ground`/`Pane`/`Control`/
+`Row`/`Field` primitives screens are built from; `useRovingTabs` wires a
+tablist of `Control`s and its tab panel.
 
 ## `src/test/`
 
 Test harness only — no app code imports it. `setup.ts` is Vitest's per-file
 setup (jest-dom matchers, Testing Library cleanup) and `test-utils.tsx`
 exports `renderWithProviders`, which wraps a component in the same
-`ThemeProvider` + router pair `App.tsx` mounts screens under. Tests
-themselves live next to the code they cover, not here. See
+`DesignThemeProvider` + router that `App.tsx` mounts screens under.
+`testFiles.test.ts` checks every page, component and hook has a test, and
+`designGuard.test.ts` that no hex or `rgb()`/`hsl()` colour or
+`theme.colors` appears outside `src/design/` and `src/fabric-ui/`; both walk
+the tree through `repoTree.ts`. Tests themselves live next to the code
+they cover, not here. See
 `docs/agent/testing.md`.
 
 ## Data files

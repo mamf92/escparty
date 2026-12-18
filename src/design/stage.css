@@ -1,0 +1,189 @@
+/*
+  The stage behind every screen (docs/design/design-system.md, "Themes and the
+  stage"): <Stage /> paints a disco ball and its spots of light, and in
+  Sparkle a floor of pink sequins, on canvases that sit behind the
+  scrolling content and never take the pointer. The stage's colour itself
+  is `--esc-screen`, painted by the screen the stage sits in.
+*/
+
+.esc-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.esc-stage > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* The screen is the container the ball (and the header's room for it) is sized by. */
+.esc-app {
+  container-type: inline-size;
+  /*
+    The room the page header leaves for the ball, which hangs just above
+    it. Declared here, not on :root: a custom property resolves its var()s
+    where it is declared, so on :root it would keep the fallback ball size.
+  */
+  --esc-stage-clearance: calc(var(--esc-ball-size) + 0.5625rem);
+}
+
+@supports (width: 1cqw) {
+  .esc-app {
+    --esc-ball-size: clamp(84px, 24cqw, 200px);
+  }
+}
+
+/*
+  Home (`calm-hero` on CalmPage) shows a bigger ball over
+  the page: the landing screen's centrepiece. The header's clearance
+  follows the size, as it does everywhere. Where :has() isn't there, Home
+  keeps the standard size.
+*/
+.esc-app:has(.calm-page.calm-hero) {
+  --esc-ball-size: 168px;
+}
+
+@supports (width: 1cqw) {
+  .esc-app:has(.calm-page.calm-hero) {
+    --esc-ball-size: clamp(148px, 46cqw, 280px);
+  }
+}
+
+/* An invisible box the ball's size and hang are measured from (Stage.tsx). */
+.esc-stage-ball {
+  position: absolute;
+  top: var(--esc-ball-hang);
+  left: 0;
+  width: var(--esc-ball-size);
+  height: 0;
+  visibility: hidden;
+}
+
+/* The page header leaves room for the ball hanging over it. */
+.esc-app .calm-page {
+  padding-top: var(--esc-stage-clearance);
+}
+
+
+/*
+  The party room (`calm-compact` on CalmPage) is worked with a thumb on a
+  phone, so its ball is small and its title one line, to leave the screen
+  to the rating sheet. The header's clearance follows the ball's size.
+*/
+.esc-app:has(.calm-page.calm-compact) {
+  --esc-ball-size: 56px;
+  --esc-ball-hang: 40px;
+}
+
+@supports (width: 1cqw) {
+  .esc-app:has(.calm-page.calm-compact) {
+    --esc-ball-size: clamp(48px, 14cqw, 72px);
+  }
+}
+
+/*
+  `calm-noball` (on CalmPage) hides the disco ball and its spots for a screen
+  that needs the room: `--esc-ball: none` is read by Stage.tsx, which then paints
+  neither, and the header's clearance shrinks to a small gap. Sparkle's
+  sequins and Calm's gradient stay.
+*/
+.esc-app:has(.calm-page.calm-noball) {
+  --esc-ball: none;
+  --esc-ball-size: 0px;
+  --esc-ball-hang: 0px;
+  --esc-stage-clearance: var(--esc-space-3);
+}
+
+.esc-app .calm-compact .esc-title {
+  font-size: var(--esc-text-heading);
+}
+
+/* A section heading stays under the one-line title. */
+.esc-app .calm-compact .esc-section {
+  font-size: var(--esc-text-body);
+}
+
+.esc-app .calm-compact .esc-subtitle {
+  margin-top: var(--esc-space-1);
+  font-size: var(--esc-text-sub);
+}
+
+
+/*
+  The pointer lamp follows a finger, and on mobile web a touch that moves
+  it can select text instead. So text is not selectable by default, on the
+  stage or in headings and body copy. Where copying matters, selection is
+  opted back in: fields always, and anything marked `.esc-selectable` (share
+  links, room and party codes). The long-press callout is left alone, so
+  links and images keep "Open in new tab", "Copy link" and "Save image".
+*/
+.esc-app {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.esc-app :is(input, textarea, select, [contenteditable]:not([contenteditable="false"])),
+.esc-app .esc-selectable,
+.esc-app .esc-selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+
+/*
+  The wait (Loader.tsx): a small disco ball and a line of text over the
+  whole screen. It sits above the scrolling content and takes the pointer,
+  so nothing underneath can be tapped while we wait. The app bar
+  (z-index 30, MobileFrame.tsx) stays above it, with the theme switch.
+*/
+.esc-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esc-space-4);
+  padding: var(--esc-space-6);
+  background: var(--esc-scrim);
+  color: var(--esc-ink);
+  text-shadow: var(--esc-stage-text-shadow);
+  text-align: center;
+  cursor: progress;
+  touch-action: none;
+}
+
+.esc-loader.is-window {
+  position: fixed;
+}
+
+.esc-loader.is-inline {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  background: none;
+  cursor: auto;
+  touch-action: auto;
+}
+
+.esc-loader-ball {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  box-shadow: 0 0 32px var(--esc-loader-glow);
+}
+
+.esc-loader-text {
+  margin: 0;
+  font-family: var(--esc-font-display);
+  font-size: var(--esc-text-heading);
+  letter-spacing: var(--esc-title-tracking);
+}

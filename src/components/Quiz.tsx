@@ -1,17 +1,39 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import styled from "styled-components";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
-import { FaHome } from "react-icons/fa";
 import { updatePlayerScore, listenToRoom, advanceQuestion, Room, ScoreWriteRejected } from "../utils/roomsFirestore";
 import { isDevelopmentEnvironment } from "../utils/pathUtils";
 import { filterEnabledQuestions, isFallbackQuizData, QuizQuestion } from "../utils/QuizDataProvider";
-import { isKnownQuizKey, loadQuiz } from "../utils/quizCatalog";
+import { QuizNotSavedError, isKnownQuizKey, loadQuiz } from "../utils/quizCatalog";
 import { DEFAULT_BREAK_EVERY, isBreakAfter } from "../utils/quizModel";
 import { bestKnownScore, calculateQuestionScore, calculateTimeBonus } from "../utils/quizScoring";
 import { LEGACY_ROOM_MESSAGE, isObserverHost, observerRouteState, playingPlayers, shouldObserve } from "../utils/roomRoles";
 import { MultiplayerSession, readMultiplayerGame } from "../utils/multiplayerSession";
-import { FEEDBACK_MS, QUESTION_MS, QUESTION_SLOT_MS, questionClock, startedAtMillis } from "../utils/quizTiming";
+import { MID_QUIZ_EVERY, QUESTION_MS, QUESTION_SLOT_MS, SOLO_VERDICT_MS, phaseAfterQuestion, playerSpreadMs, questionClock, startedAtMillis } from "../utils/quizTiming";
+import { ScoreEntry, readScoreHistory } from "../utils/scoreHistory";
+import { useQuizTitle } from "../hooks/useQuizTitle";
+import { Control, Ground, Loader, Pane } from "../design";
+import { CalmNote, CalmPage } from "./CalmPage";
+import { QuestionPane } from "./quiz/QuestionPane";
+import { QuizOutcome, QuizStatus } from "./quiz/QuizStatus";
+import { LeaveQuiz } from "./quiz/LeaveQuiz";
+import { useLeaveGuard } from "../hooks/useLeaveGuard";
+import "./quiz/quiz.css";
 
+
+/** An answer's points held back until answering closes (see pendingKey in Quiz). */
+type PendingScore = { index: number; points: number };
+
+const readPendingScore = (key: string | null): PendingScore | null => {
+  if (!key) return null;
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(key) ?? "null") as { index?: unknown; points?: unknown } | null;
+    return stored && typeof stored.index === "number" && typeof stored.points === "number" && stored.points > 0
+      ? { index: stored.index, points: stored.points }
+      : null;
+  } catch {
+    return null;
+  }
+};
 
 const Quiz = () => {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -31,23 +53,32 @@ const Quiz = () => {
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [score, setScore] = useState(locationState?.score || 0);
-  const [quizCompleted, setQuizCompleted] = useState(false);
   const [isMultiplayer, setIsMultiplayer] = useState(locationState?.multiplayer || false);
   const [roomCode, setRoomCode] = useState<string | null>(locationState?.roomCode || null);
   const [playerId, setPlayerId] = useState<string | null>(locationState?.playerId || null);
   const [room, setRoom] = useState<Room | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null); // Used in useEffect and conditional rendering
-  const [loadingStatus, setLoadingStatus] = useState<string>("Initializing..."); // Used in loading state display
+  const [loadingStatus, setLoadingStatus] = useState<string>("Getting the quiz ready…"); // Used in loading state display
   const [timeLeft, setTimeLeft] = useState(QUESTION_MS / 1000);
   const [timeLeftMs, setTimeLeftMs] = useState(QUESTION_MS); // More precise millisecond timer for scoring
+  // In a room: whether answers are still accepted, from the shared tick. An
+  // answer is locked in at once but its verdict waits until this is false
+  // (everyone has had the same time), so no one can read it off a
+  // neighbour's screen. Alone, the verdict shows straight away.
+  const answeringOpen = timeLeftMs > 0;
   const [showFeedback, setShowFeedback] = useState(false);
-  const [isTimerVisible, setIsTimerVisible] = useState(true);
+  // How the current question was settled, once it is: said by QuizStatus.
+  const [outcome, setOutcome] = useState<QuizOutcome | null>(null);
   const [currentQuestionPoints, setCurrentQuestionPoints] = useState(0); // Points earned for current question
   const [scoreSyncError, setScoreSyncError] = useState<string | null>(null); // A multiplayer score write that failed for good
+  // The question whose points the room refused or never got, so its verdict
+  // (and only its verdict) doesn't promise them.
+  const [pointsLostAt, setPointsLostAt] = useState<number | null>(null);
 
   const navigate = useNavigate();
   const { difficulty } = useParams<{ difficulty: string }>();
+  const quizName = useQuizTitle(difficulty);
 
   // In multiplayer the room drives progression (#62): every client shows
   // room.currentQuestionIndex and times it from room.phaseStartedAt, so they
@@ -91,7 +122,7 @@ const Quiz = () => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setError(null);
     setLoading(true);
-    setLoadingStatus("Initializing quiz...");
+    setLoadingStatus("Getting the quiz ready…");
 
     // Track component mounting for debug purposes
     console.log("🚀 Quiz component mounted", {
@@ -105,7 +136,7 @@ const Quiz = () => {
     // The route names a classic difficulty or a premade quiz (quizCatalog.ts)
     if (!isKnownQuizKey(difficulty)) {
       console.error(`❌ Unknown quiz: ${difficulty}`);
-      setError(`Unknown quiz: ${difficulty}`);
+      setError(NOT_FOUND);
       setLoading(false);
       return;
     }
@@ -135,12 +166,12 @@ const Quiz = () => {
 
     // Set multiplayer state if we have valid data
     let unsubscribeRoom: () => void = () => { };
+    let roomClosedTimer: ReturnType<typeof setTimeout> | undefined;
     if (multiplayerData?.multiplayer && multiplayerData.roomCode && multiplayerData.playerId) {
       console.log("🔄 Setting up multiplayer mode...");
       setIsMultiplayer(true);
       setRoomCode(multiplayerData.roomCode);
       setPlayerId(multiplayerData.playerId);
-      setLoadingStatus("Connecting to game room...");
 
       // Store multiplayer info in session storage (for page refresh recovery)
       // (with the difficulty, which pages opened without router state
@@ -160,8 +191,9 @@ const Quiz = () => {
         } else {
           console.error("❌ Game room not found");
           // Room doesn't exist, go back to multiplayer lobby
-          setError("Game room no longer exists");
-          setTimeout(() => navigate("/multiplayer"), 2000);
+          setError("This game room has closed. Taking you back to the game menu…");
+          clearTimeout(roomClosedTimer);
+          roomClosedTimer = setTimeout(() => navigate("/multiplayer"), 2000);
         }
       });
     }
@@ -172,21 +204,26 @@ const Quiz = () => {
     console.log(`🎮 Difficulty parameter: ${difficulty}`);
 
     // Load quiz data using our QuizDataProvider
-    setLoadingStatus("Loading quiz data...");
+    setLoadingStatus("Loading the questions…");
 
     // Use Promise.race with a timeout to prevent infinite loading
     const quizLoaderPromise = loadQuiz(difficulty);
+    let loadTimer: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('Quiz loading timed out after 10 seconds')), 10000);
+      loadTimer = setTimeout(() => reject(new Error('Quiz loading timed out after 10 seconds')), 10000);
     });
+    // A load this effect has since given up on (another quiz, or the page
+    // has gone) mustn't land on the page.
+    let cancelled = false;
 
     Promise.race([quizLoaderPromise, timeoutPromise])
       .then((loaded) => {
+        if (cancelled) return;
         const quizData = loaded.questions;
         console.log("✅ Fetched Quiz Data:", quizData);
         if (!quizData || !Array.isArray(quizData)) {
           console.error("❌ Quiz data is not in expected format:", quizData);
-          setError("Quiz data format is invalid");
+          setError(multiplayerData?.multiplayer ? LOAD_FAILED_ROOM : LOAD_FAILED);
           setLoading(false);
           return;
         }
@@ -195,7 +232,7 @@ const Quiz = () => {
         // bank would be on different questions from everyone else, and its
         // shorter quiz could end the game for the whole room. Stop here.
         if (multiplayerData?.multiplayer && loaded.classic && isFallbackQuizData(quizData)) {
-          setError("Couldn't load this quiz's questions. Check your connection and reload the page to rejoin.");
+          setError(LOAD_FAILED_ROOM);
           setLoading(false);
           return;
         }
@@ -204,7 +241,7 @@ const Quiz = () => {
         console.log(`📋 Loaded ${filteredQuestions.length} questions for ${difficulty} difficulty`);
 
         if (filteredQuestions.length === 0) {
-          setError("This quiz has no questions to play");
+          setError("This quiz has no questions to play yet.");
           setLoading(false);
           return;
         }
@@ -215,15 +252,23 @@ const Quiz = () => {
 
       })
       .catch((error) => {
+        if (cancelled) return;
         console.error("❌ Error loading quiz data:", error);
-        setError(`Failed to load quiz: ${error.message}`);
+        // A deleted custom quiz isn't a connection problem: retrying won't help.
+        setError(error instanceof QuizNotSavedError ? NOT_FOUND
+          : multiplayerData?.multiplayer ? LOAD_FAILED_ROOM : LOAD_FAILED);
         setLoading(false);
       });
 
     // Cleanup function
     return () => {
+      cancelled = true;
+      clearTimeout(loadTimer);
       // Clean up room listener if it was set
       unsubscribeRoom();
+      // Don't send a page that has already gone (the player took the
+      // button) to the game menu a second time.
+      clearTimeout(roomClosedTimer);
       console.log("🧹 Quiz component unmounting, cleaned up listeners");
     };
   }, [difficulty, navigate, location]);
@@ -244,7 +289,7 @@ const Quiz = () => {
   // time, and time's up is handled here, never inside a state updater
   // (which React may run twice).
   useEffect(() => {
-    if (quizCompleted || loading || isMultiplayer || showFeedback) return;
+    if (loading || isMultiplayer || showFeedback) return;
     const deadline = Date.now() + QUESTION_MS;
     questionDeadlineRef.current = deadline;
     const tick = setInterval(() => {
@@ -257,22 +302,18 @@ const Quiz = () => {
       }
     }, 100);
     return () => clearInterval(tick);
-  }, [currentQuestionIndex, quizCompleted, loading, showFeedback, isMultiplayer]);
+  }, [currentQuestionIndex, loading, showFeedback, isMultiplayer]);
 
-  // Single player: the feedback countdown, then the next question. It lasts
-  // until the deadline submitAnswer or handleTimeUp set.
+  // Single player: the verdict, then the next question. It lasts until
+  // the deadline submitAnswer or handleTimeUp set.
   useEffect(() => {
     if (!showFeedback || isMultiplayer) return;
-    const deadline = feedbackDeadlineRef.current;
-    const tick = setInterval(() => {
-      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setTimeLeft(left);
-      if (left === 0) {
-        clearInterval(tick);
-        moveToNextQuestionRef.current();
-      }
-    }, 250);
-    return () => clearInterval(tick);
+    // The deadline was fixed before showFeedback turned true.
+    const timer = setTimeout(
+      () => moveToNextQuestionRef.current(),
+      Math.max(0, feedbackDeadlineRef.current - Date.now()),
+    );
+    return () => clearTimeout(timer);
   }, [showFeedback, isMultiplayer]);
 
   // --- Shared, room-driven progression (multiplayer) ---
@@ -282,7 +323,7 @@ const Quiz = () => {
   const lastAdvanceAttemptRef = useRef(0);
   const advanceInFlightRef = useRef(false);
   const markTimeUpRef = useRef<() => void>(() => { });
-  const lockQuestionRef = useRef<(options: { hideTimer: boolean }) => void>(() => { });
+  const lockQuestionRef = useRef<(how: QuizOutcome) => void>(() => { });
 
   // Whoever ends a question first wins and everyone else's attempt is a
   // no-op, but each attempt is a transaction on the same document. So one
@@ -297,8 +338,13 @@ const Quiz = () => {
 
   const advanceGraceMs = playerId && playerId === advanceLeaderId
     ? 0
-    : 1500 + ([...(playerId ?? "")].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 1000);
+    : 1500 + playerSpreadMs(playerId);
 
+  // A right answer's points, held back until answering closes: writing them
+  // at the tap would let the room's snapshot (the scoreboards, a neighbour's
+  // device) give away that the answer was right. Kept in sessionStorage so a
+  // refresh between the tap and the reveal still writes them afterwards.
+  const pendingKey = roomCode ? `pendingScore:${roomCode}` : null;
   // The question this client already answered (or timed out on), kept in
   // sessionStorage so a refresh can't reopen it and score it a second time.
   const answeredKey = roomCode ? `answeredQuestion:${roomCode}` : null;
@@ -336,7 +382,7 @@ const Quiz = () => {
       setSelectedAnswer(null);
       setIsSubmitted(false);
       setShowFeedback(false);
-      setIsTimerVisible(true);
+      setOutcome(null);
       setCurrentQuestionPoints(0);
       setTimeLeft(QUESTION_MS / 1000);
       setTimeLeftMs(QUESTION_MS);
@@ -349,9 +395,9 @@ const Quiz = () => {
     if (!sharedClock || room?.phase !== "question") return;
     if ((room.currentQuestionIndex ?? 0) !== currentQuestionIndex) return;
     if (answeredIndex >= currentQuestionIndex && !isSubmitted) {
-      // Keep the timer: its points display would read 0 for a question
-      // that was scored before the refresh.
-      lockQuestionRef.current({ hideTimer: false });
+      // This page never saw how it was settled (answered or timed out),
+      // only that it was.
+      lockQuestionRef.current("restored");
     }
   }, [sharedClock, room?.phase, room?.currentQuestionIndex, currentQuestionIndex, answeredIndex, isSubmitted]);
 
@@ -416,6 +462,7 @@ const Quiz = () => {
     if (room.phase === "mid-scoreboard") {
       leftQuizRef.current = true;
       navigate("/mid-quiz-scoreboard", {
+        replace: true, // back can't re-enter a finished question
         state: {
           score: bestScore,
           totalQuestions: questions.length,
@@ -430,6 +477,7 @@ const Quiz = () => {
     } else if (room.phase === "results") {
       leftQuizRef.current = true;
       navigate("/results", {
+        replace: true, // back can't re-enter a finished question
         state: {
           score: bestScore,
           totalQuestions: questions.length,
@@ -445,11 +493,11 @@ const Quiz = () => {
   }, [sharedClock, room, loading, observing, score, questions.length, difficulty, roomCode, playerId, navigate]);
 
   // Lock the current question: no more answers, show its feedback.
-  const lockQuestion = ({ hideTimer }: { hideTimer: boolean }) => {
+  const lockQuestion = (how: QuizOutcome) => {
     isSubmittedRef.current = true;
     setIsSubmitted(true);
     setShowFeedback(true);
-    if (hideTimer) setIsTimerVisible(false);
+    setOutcome(how);
   };
 
   // Time's up without an answer (both clocks): lock the question with 0
@@ -458,16 +506,15 @@ const Quiz = () => {
   // with real score writes. (A failed answer write is retried where it
   // fails, in submitAnswer.)
   const markTimeUp = () => {
-    lockQuestion({ hideTimer: true });
+    lockQuestion("timed-out");
     setCurrentQuestionPoints(0);
     rememberAnswered(currentQuestionIndex);
   };
 
-  // Local clock only: time's up, then 5 seconds of feedback
+  // Local clock only: time's up, then the verdict for a moment
   const handleTimeUp = () => {
     markTimeUp();
-    feedbackDeadlineRef.current = Date.now() + FEEDBACK_MS;
-    setTimeLeft(FEEDBACK_MS / 1000);
+    feedbackDeadlineRef.current = Date.now() + SOLO_VERDICT_MS;
   };
 
   // The solo run is saved once, even if the last question's feedback ends
@@ -475,11 +522,12 @@ const Quiz = () => {
   // twice, saving every run twice).
   const savedRunRef = useRef(false);
 
-  // Local clock only: move on once the feedback time is over
+  // Local clock only: move on once the verdict has shown
   const moveToNextQuestion = () => {
     if (currentQuestionIndex < questions.length - 1) {
       if (isBreakAfter(currentQuestionIndex, questions.length, breakEvery)) {
         navigate("/mid-quiz-scoreboard", {
+          replace: true, // back can't re-enter a finished question
           state: {
             score,
             totalQuestions: questions.length,
@@ -499,7 +547,7 @@ const Quiz = () => {
         setIsSubmitted(false);
         setTimeLeft(QUESTION_MS / 1000); // Reset timer for new question
         setTimeLeftMs(QUESTION_MS); // Reset precise timer for new question
-        setIsTimerVisible(true); // Show timer again for the next question
+        setOutcome(null); // The next question is open
         setCurrentQuestionPoints(0); // Reset points for new question
       }
     } else {
@@ -507,16 +555,16 @@ const Quiz = () => {
       savedRunRef.current = true;
       const difficultyLevel = difficulty ?? "easy";
 
-      const previousScores = JSON.parse(localStorage.getItem("quizScores") || "[]");
-      const newScore = {
+      const newScore: ScoreEntry = {
         score,
         total: questions.length,
         difficulty: difficultyLevel,
         date: new Date().toISOString()
       };
-      localStorage.setItem("quizScores", JSON.stringify([...previousScores, newScore]));
+      localStorage.setItem("quizScores", JSON.stringify([...readScoreHistory(), newScore]));
 
       navigate("/results", {
+        replace: true, // back can't re-enter a finished question
         state: {
           score,
           totalQuestions: questions.length,
@@ -539,32 +587,97 @@ const Quiz = () => {
     moveToNextQuestionRef.current = moveToNextQuestion;
   });
 
-  const handleAnswer = (answer: string) => {
-    if (!isSubmitted) {
-      setSelectedAnswer(answer);
+  // This page's own pending answer, in case sessionStorage can't hold it.
+  const pendingMemoryRef = useRef<PendingScore | null>(null);
+  // The held-back points of a right answer, written once answering has
+  // closed. A failed write is retried a couple of times, since nothing else
+  // would repair it: the room (and every scoreboard built from it) would
+  // keep the lower score. One that fails for good takes the points (and the
+  // answered mark) back, so the screen only shows what the room has.
+  const flushPendingScore = async ({ index, points }: PendingScore, delayMs = 0) => {
+    if (!roomCode || !playerId) return;
+    // Taken off the stored pending entry before writing: a reload while the
+    // write is in flight must not write the same points a second time.
+    if (pendingMemoryRef.current?.index === index) pendingMemoryRef.current = null;
+    try {
+      if (pendingKey && readPendingScore(pendingKey)?.index === index) sessionStorage.removeItem(pendingKey);
+    } catch { /* nothing to clear */ }
+    let roomHeld = Math.max(score, storedScore); // what the room is known to hold
+    let scoreToSave = roomHeld + points;
+    // The badge counts the points at the reveal; only the write waits.
+    setScore(scoreToSave);
+    if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+    const failedForGood = (message: string) => {
+      setScoreSyncError(message);
+      setPointsLostAt(index);
+      setScore(roomHeld);
+    };
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await updatePlayerScore(roomCode, playerId, scoreToSave);
+        setScoreSyncError(null);
+        break;
+      } catch (error) {
+        console.error(`Failed to update score (attempt ${attempt} of 3):`, error);
+        if (error instanceof ScoreWriteRejected) {
+          // The room already holds more than this tab knew (it hadn't
+          // picked the room's score up yet): add this answer's points
+          // to the room's score instead, rather than drop them.
+          if (error.reason === "lower-score" && error.currentScore !== undefined && attempt < 3) {
+            roomHeld = error.currentScore;
+            scoreToSave = error.currentScore + points;
+            setScore(scoreToSave);
+            continue;
+          }
+          if (error.reason === "finished") {
+            failedForGood("The game had already finished, so that answer didn't count.");
+            break;
+          }
+          // Retrying can't fix a room that doesn't know this player, or
+          // is gone: say so once instead of failing quietly (#131).
+          if (error.reason !== "lower-score") {
+            failedForGood("Your score isn't being saved to this room. Ask the host to start a new game.");
+            break;
+          }
+        }
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+        else failedForGood("Your score couldn't reach the room. Check your connection.");
+      }
     }
   };
 
+  // Tapping an answer is the answer: no lock-in step. The ref is the guard
+  // (not the state), so a double tap before the re-render can't answer twice.
   const submitAnswer = async (answer: string) => {
-    if (!answer) return;
-    if (sharedClock && roomStartMs !== null && !questionClock(roomStartMs, Date.now()).answeringOpen) return;
+    if (!answer || isSubmittedRef.current) return;
+    // In a room, nothing is answerable before the first room snapshot: the
+    // question and its clock are the room's.
+    if (isMultiplayer && !room) return;
+    const roomClock = sharedClock && roomStartMs !== null ? questionClock(roomStartMs, Date.now()) : null;
+    if (roomClock && !roomClock.answeringOpen) return;
 
     const answeredQuestion = currentQuestionIndex;
-    lockQuestion({ hideTimer: true }); // also flags the ref the shared tick reads
+    setSelectedAnswer(answer);
+    lockQuestion("answered"); // also flags the ref the shared tick reads
 
     // Feedback shows right away (lockQuestion above), before awaiting any
     // score write: if the write is slow and the room moves on meanwhile, a
     // late setShowFeedback(true) would land on (and lock) the next question.
-    // Locally: remaining question time PLUS 5 seconds; in multiplayer the
-    // shared tick counts down to the slot's end.
-    const msLeft = !isMultiplayer && questionDeadlineRef.current !== null
-      ? Math.max(0, questionDeadlineRef.current - Date.now())
-      : timeLeftMs;
-    if (!sharedClock) {
-      const feedbackTime = Math.min(Math.ceil(msLeft / 1000), QUESTION_MS / 1000) + FEEDBACK_MS / 1000;
-      feedbackDeadlineRef.current = Date.now() + feedbackTime * 1000;
-      setTimeLeft(feedbackTime);
-    }
+    // Locally the verdict shows for a moment, then the next question; in
+    // multiplayer the shared tick counts down to the slot's end.
+    // Scored from the room's start time or the solo deadline, not the last
+    // tick's state. (A room start still pending its server timestamp falls
+    // back to the tick, which counts from when it was first seen.)
+    const msLeft = roomClock ? roomClock.timeLeftMs
+      : !isMultiplayer && questionDeadlineRef.current !== null
+        ? Math.max(0, questionDeadlineRef.current - Date.now())
+        : timeLeftMs;
+    if (!sharedClock) feedbackDeadlineRef.current = Date.now() + SOLO_VERDICT_MS;
+
+    // Marked answered before any score write, so a refresh while the write
+    // is in flight can't reopen the question and score it twice: the points
+    // come back from the room's copy (storedScore) if the write landed.
+    rememberAnswered(answeredQuestion);
 
     // Check if answer is correct and calculate time-based score
     if (answer === currentQuestion.correctAnswer) {
@@ -577,352 +690,162 @@ const Quiz = () => {
       // Set points for current question to display in the UI
       setCurrentQuestionPoints(pointsForAnswer);
 
-      const newScore = score + pointsForAnswer;
-      setScore(newScore);
-
-      // If multiplayer, update score in Firestore. The question only counts
-      // as answered once the score is safely stored: a refresh while the
-      // write is in flight drops it, and the player should get to answer
-      // again rather than find the question locked with the points lost.
-      // A failed write is retried a couple of times, since nothing else
-      // would repair it: the room (and every scoreboard built from it)
-      // would keep the lower score.
       if (isMultiplayer && roomCode && playerId) {
-        let scoreToSave = newScore;
-        for (let attempt = 1; attempt <= 3; attempt++) {
+        // The write waits for the reveal (flushPendingScore): the score
+        // would otherwise show in the room before the verdict does.
+        pendingMemoryRef.current = { index: answeredQuestion, points: pointsForAnswer };
+        if (pendingKey) {
           try {
-            await updatePlayerScore(roomCode, playerId, scoreToSave);
-            rememberAnswered(answeredQuestion);
-            setScoreSyncError(null);
-            break;
-          } catch (error) {
-            console.error(`Failed to update score (attempt ${attempt} of 3):`, error);
-            if (error instanceof ScoreWriteRejected) {
-              // The room already holds more than this tab knew (it hadn't
-              // picked the room's score up yet): add this answer's points
-              // to the room's score instead, rather than drop them.
-              if (error.reason === "lower-score" && error.currentScore !== undefined && attempt < 3) {
-                scoreToSave = error.currentScore + pointsForAnswer;
-                setScore(scoreToSave);
-                continue;
-              }
-              if (error.reason === "finished") {
-                setScoreSyncError("The game had already finished, so that answer didn't count.");
-                break;
-              }
-              // Retrying can't fix a room that doesn't know this player, or
-              // is gone: say so once instead of failing quietly (#131).
-              if (error.reason !== "lower-score") {
-                setScoreSyncError("Your score isn't being saved to this room. Ask the host to start a new game.");
-                break;
-              }
-            }
-            if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
-            else setScoreSyncError("Your score couldn't reach the room. Check your connection.");
-          }
+            sessionStorage.setItem(pendingKey, JSON.stringify(pendingMemoryRef.current));
+          } catch { /* storage unavailable: only a refresh before the reveal loses these points */ }
         }
+      } else {
+        setScore(score + pointsForAnswer);
       }
     } else {
       // If answer is incorrect, set points to 0
       setCurrentQuestionPoints(0);
-      rememberAnswered(answeredQuestion);
     }
   };
 
-  const restartQuiz = () => {
-    savedRunRef.current = false;
-    setCurrentQuestionIndex(0);
-    setScore(0);
-    setQuizCompleted(false);
-    setSelectedAnswer(null);
-    setIsSubmitted(false);
-    setIsTimerVisible(true); // Show timer when restarting the quiz
-  };
+  // Where the room goes once this question's feedback ends, for the
+  // countdown under the verdict: the same arithmetic advanceQuestion uses.
+  const nextPhase = phaseAfterQuestion(
+    currentQuestionIndex,
+    questions.length,
+    // A room without the setting breaks every MID_QUIZ_EVERY, as advanceQuestion does.
+    sharedClock ? room?.breakEvery ?? MID_QUIZ_EVERY : breakEvery,
+  ).phase;
+  // Whether the settled question's verdict may show: always alone, and in a
+  // room once answering has closed for everyone.
+  const revealed = !sharedClock || !answeringOpen;
+  // Write the held-back points once answering has closed for their question
+  // (or the room has moved past it: a leftover from a refresh), once per
+  // pending entry. Keeps the entry until the write is settled.
+  const flushPendingRef = useRef(flushPendingScore);
+  const flushedRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    flushPendingRef.current = flushPendingScore;
+  });
+  useEffect(() => {
+    if (!isMultiplayer || !room || !roomCode || !playerId) return;
+    const pending = readPendingScore(pendingKey) ?? pendingMemoryRef.current;
+    if (!pending) return;
+    const roomIndex = room.currentQuestionIndex ?? 0;
+    const closed = room.phase !== "question" || pending.index < roomIndex
+      || (pending.index === currentQuestionIndex && revealed);
+    const id = `${roomCode}:${pending.index}`;
+    if (!closed || flushedRef.current === id) return;
+    flushedRef.current = id;
+    // Every right answer in the room is written at the same moment, each a
+    // transaction on the one room document: spread them over a second, per
+    // player (well inside the feedback window), so they don't all contend.
+    void flushPendingRef.current(pending, playerSpreadMs(playerId));
+  }, [isMultiplayer, room, roomCode, playerId, pendingKey, currentQuestionIndex, revealed]);
+  // While locked in, the clock keeps counting what is left of answering time
+  // (`timeLeft` has moved on to the slot's remaining seconds by then).
+  const clockSeconds = isSubmitted && !revealed ? Math.max(1, Math.ceil(timeLeftMs / 1000)) : timeLeft;
+  const nextLabel = nextPhase === "results" ? "Results"
+    : nextPhase === "mid-scoreboard" ? "Scoreboard"
+    : "Next question";
 
-  // Render loading state
+  // Settling a question disables the button or answer that had focus, which
+  // would drop a keyboard player at the top of the page: give focus to the
+  // question instead, from where the next tab reaches the controls again.
+  const questionHeadingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!isSubmitted) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || (focused as HTMLButtonElement).disabled) {
+      // Without scrolling: on touch Safari a tapped button never takes focus,
+      // so this runs on every question there, and the page shouldn't jump.
+      questionHeadingRef.current?.focus({ preventScroll: true });
+    }
+  }, [isSubmitted, currentQuestionIndex]);
+
+  // A player who picked "Leave the quiz" and confirmed it.
+  // Points held back for the reveal are written on the way out, so leaving
+  // right after a tap doesn't lose them.
+  const leaveQuiz = () => {
+    const pending = readPendingScore(pendingKey) ?? pendingMemoryRef.current;
+    if (pending && sharedClock) void flushPendingScore(pending);
+    navigate("/");
+  };
+  // The brand asks before ending a quiz that is running.
+  useLeaveGuard(loading || error || legacyRoom ? null : {
+    message: isMultiplayer
+      ? "Go back to ESCParty? The game carries on without you."
+      : "Go back to ESCParty? This run won't be saved.",
+    onLeave: leaveQuiz,
+  });
+
+  // Loading: a note in place of the questions.
   if (loading) {
     return (
-      <LoadingContainer>
-        <LoadingSpinner />
-        <Loading>{loadingStatus}</Loading>
-      </LoadingContainer>
+      <CalmPage title={quizName}>
+        <Loader>{loadingStatus}</Loader>
+      </CalmPage>
     );
   }
 
-  // Render error state
+  // Couldn't play: what happened, and the way out.
   if (error || legacyRoom) {
     return (
-      <ErrorContainer>
-        <ErrorMessage>{error ?? LEGACY_ROOM_MESSAGE}</ErrorMessage>
-        <RetryButton onClick={() => navigate("/")}>
-          Back to Home
-        </RetryButton>
-      </ErrorContainer>
+      <CalmPage title="Quiz unavailable">
+        <CalmNote role="alert">{error ?? LEGACY_ROOM_MESSAGE}</CalmNote>
+        <Ground>
+          <Pane>
+            {isMultiplayer
+              ? <Control onClick={() => navigate("/multiplayer")}>Back to the game menu</Control>
+              : <Control onClick={() => navigate("/quizzes")}>Back to the quiz library</Control>}
+          </Pane>
+        </Ground>
+      </CalmPage>
     );
   }
 
-  return quizCompleted ? (
-    <Container>
-      <QuestionText>🎉 Quiz Completed! 🎤</QuestionText>
-      <ScoreText>You scored {score}!</ScoreText>
-      <SubmitButton onClick={restartQuiz}>Restart Quiz</SubmitButton>
-    </Container>
-  ) : (
-    <Container>
-      {isTimerVisible ? (
-        <QuizHeader>
-          <TimerContainer
-            $timeRunningOut={timeLeft <= 3 && !showFeedback}
-            $isFeedback={showFeedback}
-            $isVisible={true}
-          >
-            <TimerText>{timeLeft}s</TimerText>
-          </TimerContainer>
-        </QuizHeader>
-      ) : (
-        <PointsDisplay>
-          <span className="points-value">{currentQuestionPoints}</span>
-          points!
-        </PointsDisplay>
-      )}
-      {scoreSyncError && <SyncWarning role="alert">{scoreSyncError}</SyncWarning>}
-      <QuestionText>{currentQuestion.question}</QuestionText>
-      <OptionsContainer>
-        {currentQuestion.options.map((option) => (
-          <OptionButton
-            key={option}
-            onClick={() => handleAnswer(option)}
-            disabled={isSubmitted}
-            $isSelected={selectedAnswer === option}
-            $isCorrect={isSubmitted && option === currentQuestion.correctAnswer}
-            $isWrong={isSubmitted && option !== currentQuestion.correctAnswer && option === selectedAnswer}
-          >
-            {option}
-          </OptionButton>
-        ))}
-      </OptionsContainer>
-      <SubmitButton
-        onClick={() => !showFeedback ? submitAnswer(selectedAnswer || "") : undefined}
-        disabled={(!showFeedback && !selectedAnswer) || (isSubmitted && !showFeedback) || showFeedback}
-      >
-        {showFeedback ? `Next Question in ${timeLeft}s...` : "Submit Answer"}
-      </SubmitButton>
-      <QuitButton onClick={() => navigate("/")}>
-        <FaHome size={20} />
-      </QuitButton>
-    </Container>
+  return (
+    <CalmPage
+      title={quizName}
+      className="quiz-screen"
+      footer={<LeaveQuiz multiplayer={isMultiplayer} onLeave={leaveQuiz} />}
+    >
+      <QuizStatus
+        questionNumber={currentQuestionIndex + 1}
+        questionCount={questions.length}
+        score={score}
+        nextIn={sharedClock ? `${nextLabel} in ${timeLeft}s` : undefined}
+        timeLeft={clockSeconds}
+        settled={isSubmitted}
+        revealed={revealed}
+        picked={selectedAnswer}
+        correctAnswer={currentQuestion.correctAnswer}
+        points={currentQuestionPoints}
+        outcome={outcome}
+        counted={pointsLostAt !== currentQuestionIndex}
+      />
+      {scoreSyncError && <CalmNote role="alert">{scoreSyncError}</CalmNote>}
+      <QuestionPane
+        question={currentQuestion.question}
+        options={currentQuestion.options}
+        picked={selectedAnswer}
+        correctAnswer={currentQuestion.correctAnswer}
+        settled={isSubmitted}
+        revealed={revealed}
+        onPick={answer => { void submitAnswer(answer); }}
+        headingRef={questionHeadingRef}
+      />
+    </CalmPage>
   );
 };
 
+/** A quiz key that names nothing, or a custom quiz that was deleted or emptied. */
+const NOT_FOUND = "We can't find that quiz. The link may be wrong, or the quiz was deleted or emptied.";
+
+/** Any other failure to load a quiz's questions, said without the raw error. */
+const LOAD_FAILED = "We couldn't load this quiz. Check your connection and try again, or pick another from the library.";
+
+/** The same in a room, where the way out is the game menu, not the library. */
+const LOAD_FAILED_ROOM = "We couldn't load this quiz. Check your connection and reload the page to rejoin the game.";
+
 export default Quiz;
-
-// Styled Components
-const Container = styled.div`
-  position: relative;
-  width: 100%;
-  max-width: 31.25rem; /* 500px */
-  margin: auto;
-  text-align: center;
-  padding: 1.25rem; /* 20px */
-  background: ${({ theme }) => theme.colors.magnolia};
-  overflow-x: hidden;
-`;
-
-const QuizHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1rem;
-  width: 100%;
-`;
-
-const PointsDisplay = styled.div`
-  width: 100%;
-  text-align: center;
-  padding: 0.5rem 0;
-  font-weight: bold;
-  font-size: 1.5rem;
-  color: ${({ theme }) => theme.colors.purple};
-  margin-bottom: 1rem;
-  
-  .points-value {
-    font-size: 1.8rem;
-    margin-right: 0.5rem;
-  }
-`;
-
-const TimerContainer = styled.div<{ $timeRunningOut: boolean; $isFeedback: boolean; $isVisible?: boolean }>`
-  width: 3rem;
-  height: 3rem;
-  border-radius: 50%;
-  display: flex; /* Always display the container to maintain layout */
-  align-items: center;
-  justify-content: center;
-  background-color: ${({ $timeRunningOut, $isFeedback, theme }) =>
-    $isFeedback ? theme.colors.amethyst :
-      $timeRunningOut ? theme.colors.incorrectRed : theme.colors.purple};
-  transition: background-color 0.3s ease;
-  animation: ${({ $timeRunningOut }) =>
-    $timeRunningOut ? 'pulse 1s infinite' : 'none'};
-  
-  @keyframes pulse {
-    0% { transform: scale(1); }
-    50% { transform: scale(1.05); }
-    100% { transform: scale(1); }
-  }
-`;
-
-const TimerText = styled.span`
-  color: white;
-  font-weight: bold;
-  font-size: 1.2rem;
-`;
-
-const QuestionText = styled.h2`
-  font-family: ${({ theme }) => theme.fonts.heading};
-  color: ${({ theme }) => theme.colors.night};
-  font-size: 1.5rem;
-  margin-bottom: 1.25rem; /* 20px */
-`;
-
-const OptionsContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-`;
-
-const OptionButton = styled.button<{ $isSelected: boolean; $isCorrect: boolean; $isWrong: boolean }>`
-  background: ${({ $isSelected, $isCorrect, $isWrong, theme }) =>
-    $isCorrect ? theme.colors.accentgreen :
-      $isWrong ? theme.colors.incorrectRed :
-        $isSelected ? theme.colors.pinkLavender : theme.colors.gray};
-  color: white;
-  font-size: 1rem;
-  font-weight: bold;
-  padding: 1rem;
-  border: none;
-  cursor: pointer;
-  transition: 0.3s;
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
-
-  &:hover:not(:disabled) {
-    background: ${({ $isSelected, theme }) => ($isSelected ? theme.colors.night : theme.colors.amethyst)};
-  }
-`;
-
-const SubmitButton = styled.button`
-  margin-top: 1.25rem; /* 20px */
-  background: ${({ theme }) => theme.colors.purple};
-  color: white;
-  font-size: 1rem;
-  font-weight: bold;
-  padding: 1rem;
-  border: none;
-  cursor: pointer;
-  transition: 0.3s;
-  width: 100%;
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  &:hover:not(:disabled) {
-    background: ${({ theme }) => theme.colors.darkpurple};
-  }
-`;
-
-const LoadingContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 2.5rem 1.25rem; /* 40px 20px */
-  background: ${({ theme }) => theme.colors.magnolia};
-  border-radius: 0;
-  margin: auto;
-  max-width: 31.25rem; /* 500px */
-`;
-
-const Loading = styled.p`
-  text-align: center;
-  font-size: 1.2rem;
-  color: ${({ theme }) => theme.colors.night};
-  margin-top: 1.25rem; /* 20px */
-`;
-
-const LoadingSpinner = styled.div`
-  border: 0.25rem solid rgba(0, 0, 0, 0.1); /* 4px */
-  border-radius: 50%;
-  border-top: 0.25rem solid ${({ theme }) => theme.colors.amethyst}; /* 4px */
-  width: 2.5rem; /* 40px */
-  height: 2.5rem; /* 40px */
-  animation: spin 1s linear infinite;
-
-  @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-  }
-`;
-
-const ScoreText = styled.p`
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: ${({ theme }) => theme.colors.amethyst};
-  margin-bottom: 1.25rem; /* 20px */
-`;
-
-const QuitButton = styled.button`
-  position: relative;
-  margin-top: 1.25rem; /* 20px */
-  background: ${({ theme }) => theme.colors.darkpurple};
-  color: white;
-  border: none;
-  border-radius: 50%;
-  width: 2.5rem; /* 40px */
-  height: 2.5rem; /* 40px */
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.3s;
-
-  &:hover {
-    background: ${({ theme }) => theme.colors.purple};
-  }
-`;
-
-const ErrorContainer = styled.div`
-  width: 100%;
-  max-width: 31.25rem; /* 500px */
-  margin: auto;
-  text-align: center;
-  padding: 2.5rem 1.25rem; /* 40px 20px */
-  background: ${({ theme }) => theme.colors.magnolia};
-  border-radius: 0; /* Changed from 10px to match square design */
-`;
-
-const SyncWarning = styled.p`
-  color: ${({ theme }) => theme.colors.incorrectRed};
-  font-size: 0.9rem;
-  margin: 0 0 1rem;
-`;
-
-const ErrorMessage = styled.p`
-  color: ${({ theme }) => theme.colors.incorrectRed};
-  font-size: 1.2rem;
-  margin-bottom: 1.25rem; /* 20px */
-`;
-
-const RetryButton = styled(SubmitButton)`
-  max-width: 12.5rem; /* 200px */
-  margin: 0.625rem auto; /* 10px auto */
-  display: block;
-`;
-
-
-

@@ -42,6 +42,15 @@ updates:
         versions: [">=19.4.0"]
       - dependency-name: "@types/react-dom"
         versions: [">=19.4.0"]
+      # typescript-eslint doesn't support TypeScript 7 yet (its peer range
+      # stops at 6), so `npm ci` fails with it. Raise once it does.
+      - dependency-name: "typescript"
+        versions: [">=7.0.0"]
+      # Keep the Node typings at the oldest Node the app supports (engines,
+      # CI's 22.x): newer majors describe APIs Node 22 doesn't have, and 26
+      # also drops the Array.prototype.at typing the tests rely on.
+      - dependency-name: "@types/node"
+        versions: [">=23.0.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

@@ -3,22 +3,27 @@ import type { Player, Room } from "./roomsFirestore";
 import {
     addPlayerToRoom,
     advanceQuestion,
+    createNightRoom,
     createRoom,
+    ROOM_LIFETIME_DAYS,
     generateRoomCode,
     getRoom,
     joinRoom,
+    joinRoomWithFreeName,
     listenToRoom,
     markPlayerAtMidQuiz,
     resetPlayersAtMidQuiz,
     resumeAfterMidQuiz,
     setContinueReady,
     setRoomDifficulty,
+    QuizPickRefused,
     startGame,
     updatePlayerScore,
     ScoreWriteRejected,
     JoinRejected,
     MAX_PLAYERS,
     setNextRoom,
+    setRevealStep,
     setPlayerReady,
     removePlayerFromRoom,
 } from "./roomsFirestore";
@@ -42,6 +47,7 @@ const mocks = vi.hoisted(() => ({
     runTransaction: vi.fn(),
     serverTimestamp: vi.fn(),
     timestampNow: vi.fn(),
+    timestampFromMillis: vi.fn((ms: number) => ({ ms, toDate: () => new Date(ms) })),
 }));
 
 // A getter, not a fixed value, so a test can simulate the app booting without
@@ -64,7 +70,7 @@ vi.mock("firebase/firestore", () => ({
     onSnapshot: mocks.onSnapshot,
     runTransaction: mocks.runTransaction,
     serverTimestamp: mocks.serverTimestamp,
-    Timestamp: { now: mocks.timestampNow },
+    Timestamp: { now: mocks.timestampNow, fromMillis: mocks.timestampFromMillis },
     FieldValue: class FieldValue { },
 }));
 
@@ -141,6 +147,7 @@ describe("createRoom", () => {
             started: false,
             hostIsObserver: false,
             createdAt: SERVER_TIMESTAMP,
+            expireAt: { ms: expect.any(Number), toDate: expect.any(Function) },
             phase: "lobby",
             currentQuestionIndex: 0,
             phaseStartedAt: SERVER_TIMESTAMP,
@@ -181,6 +188,58 @@ describe("createRoom", () => {
         const written = mocks.setDoc.mock.calls[0][1] as Room;
         expect(written.players[0].joinedAt).toBe(NOW);
         expect(written.players[0].joinedAt).not.toBe(SERVER_TIMESTAMP);
+    });
+
+    it("sets the room to expire ROOM_LIFETIME_DAYS from now, for the TTL policy (#248)", async () => {
+        vi.spyOn(Date, "now").mockReturnValue(1000);
+        await createRoom("ABCD", "host-1", "Martin");
+
+        const written = mocks.setDoc.mock.calls[0][1] as unknown as { expireAt: { ms: number } };
+        expect(written.expireAt.ms).toBe(1000 + ROOM_LIFETIME_DAYS * 86_400_000);
+    });
+
+    it("leaves nightCode off a room made outside a night", async () => {
+        await createRoom("ABCD", "host-1", "Martin");
+
+        expect(mocks.setDoc.mock.calls[0][1]).not.toHaveProperty("nightCode");
+    });
+
+    it("createNightRoom writes the same room with the night's code on it (#232)", async () => {
+        await createNightRoom("ABCD", "host-1", "Martin", true, "NITE");
+
+        expect(mocks.setDoc).toHaveBeenCalledWith(refFor("ABCD"), {
+            id: "ABCD",
+            hostId: "host-1",
+            started: false,
+            hostIsObserver: true,
+            createdAt: SERVER_TIMESTAMP,
+            expireAt: { ms: expect.any(Number), toDate: expect.any(Function) },
+            phase: "lobby",
+            currentQuestionIndex: 0,
+            phaseStartedAt: SERVER_TIMESTAMP,
+            players: [{ id: "host-1", name: "Martin", score: 0, joinedAt: NOW }],
+            nightCode: "NITE",
+        });
+    });
+
+    it("retries once without expireAt when the rules refuse it, as for a device clock far off (#248)", async () => {
+        mocks.setDoc
+            .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "permission-denied" }))
+            .mockResolvedValueOnce(undefined);
+
+        await createRoom("ABCD", "host-1", "Martin");
+
+        expect(mocks.setDoc).toHaveBeenCalledTimes(2);
+        expect(mocks.setDoc.mock.calls[0][1]).toHaveProperty("expireAt");
+        expect(mocks.setDoc.mock.calls[1][1]).not.toHaveProperty("expireAt");
+        expect(mocks.setDoc.mock.calls[1][1]).toMatchObject({ id: "ABCD", hostId: "host-1" });
+    });
+
+    it("doesn't retry a write that failed for another reason", async () => {
+        mocks.setDoc.mockRejectedValue(Object.assign(new Error("offline"), { code: "unavailable" }));
+
+        await expect(createRoom("ABCD", "host-1", "Martin")).rejects.toThrow("Failed to create room: offline");
+        expect(mocks.setDoc).toHaveBeenCalledTimes(1);
     });
 
     it("wraps a write failure with the room-creation context", async () => {
@@ -416,6 +475,242 @@ describe("joinRoom", () => {
         await expect(joinRoom("ABCD", "p-2", "Ida")).rejects.toThrow(
             "Failed to join room: Security rules prevented access",
         );
+    });
+});
+
+describe("joinRoomWithFreeName", () => {
+    const POOL = ["Loreen", "Netta", "Lordi"];
+
+    it("joins in a transaction under the wanted name when it is free", async () => {
+        const update = givenTransactionSees(roomWith());
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBe("Loreen");
+
+        expect(mocks.updateDoc).not.toHaveBeenCalled();
+        expect(update).toHaveBeenCalledWith(refFor("ABCD"), {
+            players: [
+                player("host-1", "Martin"),
+                { id: "p-2", name: "Loreen", score: 0, joinedAt: NOW },
+            ],
+        });
+    });
+
+    it("gives another name from the pool when the wanted one is taken", async () => {
+        const update = givenTransactionSees(roomWith({ players: [player("host-1", "Loreen")] }));
+
+        const name = await joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen");
+
+        expect(["Netta", "Lordi"]).toContain(name);
+        const written = update.mock.calls[0][1].players as Player[];
+        expect(written.map(p => p.name)).toEqual(["Loreen", name]);
+    });
+
+    it("numbers the wanted name when the whole pool is taken", async () => {
+        const update = givenTransactionSees(roomWith({
+            players: [player("a", "Loreen"), player("b", "Netta"), player("c", "Lordi"), player("d", "Loreen 2")],
+        }));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBe("Loreen 3");
+        expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns the existing name for a player who is already in, without writing", async () => {
+        const update = givenTransactionSees(roomWith({ players: [player("p-2", "Netta")], started: true }));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBe("Netta");
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it("answers null for a room that doesn't exist", async () => {
+        const update = givenTransactionSees(null);
+
+        await expect(joinRoomWithFreeName("ZZZZ", "p-2", POOL, "Loreen")).resolves.toBeNull();
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it("answers null once the game has started", async () => {
+        const update = givenTransactionSees(roomWith({ started: true }));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBeNull();
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it("throws, with the rejection as the cause, when the room is full", async () => {
+        const players = Array.from({ length: MAX_PLAYERS }, (_, i) => player(`p-${i}`, `Name ${i}`));
+        givenTransactionSees(roomWith({ players }));
+
+        const error = await joinRoomWithFreeName("ABCD", "p-new", POOL, "Loreen").catch((e: unknown) => e) as Error;
+
+        expect(error.message).toBe(`Failed to join room: The room is full (${MAX_PLAYERS} players)`);
+        expect(error.cause).toBeInstanceOf(JoinRejected);
+        expect((error.cause as JoinRejected).reason).toBe("full");
+    });
+
+    it("reads the room again when another join won the race, and takes the next free name", async () => {
+        const denied = Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
+        const update = vi.fn();
+        const rooms = [roomWith(), roomWith({ players: [player("host-1", "Martin"), player("p-3", "Loreen")] })];
+        mocks.runTransaction.mockImplementation(
+            async (_db: unknown, updateFunction: (transaction: FakeTransaction) => Promise<unknown>) => {
+                const room = rooms.shift()!;
+                const result = await updateFunction({ get: async () => snapshotOf(room), update });
+                if (rooms.length > 0) throw denied; // the first attempt loses the race
+                return result;
+            },
+        );
+        mocks.getDoc.mockResolvedValue(snapshotOf(rooms[1]));
+
+        const name = await joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen");
+
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(2);
+        expect(["Netta", "Lordi"]).toContain(name);
+    });
+
+    const deniedAfterSeeing = (seen: Room, latest: Room | null) => {
+        const denied = Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
+        mocks.runTransaction.mockImplementation(
+            async (_db: unknown, updateFunction: (transaction: FakeTransaction) => Promise<unknown>) => {
+                await updateFunction({ get: async () => snapshotOf(seen), update: vi.fn() });
+                throw denied;
+            },
+        );
+        mocks.getDoc.mockResolvedValue(snapshotOf(latest));
+    };
+
+    it("answers null when the host started the game between the read and the commit", async () => {
+        deniedAfterSeeing(roomWith(), roomWith({ started: true }));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBeNull();
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("throws the full-room answer when the room filled between the read and the commit", async () => {
+        const players = Array.from({ length: MAX_PLAYERS }, (_, i) => player(`q-${i}`, `Name ${i}`));
+        deniedAfterSeeing(roomWith(), roomWith({ players }));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).rejects.toThrow(
+            `Failed to join room: The room is full (${MAX_PLAYERS} players)`,
+        );
+    });
+
+    it("keeps the name of a player who turns out to be in already", async () => {
+        deniedAfterSeeing(roomWith(), roomWith({ players: [player("p-2", "Netta")] }));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBe("Netta");
+    });
+
+    it("answers null when the room has been deleted meanwhile", async () => {
+        deniedAfterSeeing(roomWith(), null);
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBeNull();
+    });
+
+    it("retries when one player joined and another left, the count staying the same", async () => {
+        const denied = Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
+        const seen = roomWith({ players: [player("host-1", "Martin"), player("p-3", "Netta")] });
+        const latest = roomWith({ players: [player("host-1", "Martin"), player("p-4", "Lordi")] });
+        const rooms = [seen, latest];
+        mocks.runTransaction.mockImplementation(
+            async (_db: unknown, updateFunction: (transaction: FakeTransaction) => Promise<unknown>) => {
+                const room = rooms.shift()!;
+                const result = await updateFunction({ get: async () => snapshotOf(room), update: vi.fn() });
+                if (rooms.length > 0) throw denied;
+                return result;
+            },
+        );
+        mocks.getDoc.mockResolvedValue(snapshotOf(latest));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).resolves.toBe("Loreen");
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports a rules failure when the same players are in", async () => {
+        deniedAfterSeeing(roomWith(), roomWith());
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).rejects.toThrow(
+            "Failed to join room: Security rules prevented access",
+        );
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives up after MAX_PLAYERS + 8 attempts of losing the race", async () => {
+        // Every attempt sees one player and is refused, while the room then has two.
+        deniedAfterSeeing(roomWith(), roomWith({ players: [player("host-1", "Martin"), player("p-3", "Netta")] }));
+        vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void) => { fn(); return 0; }) as never);
+
+        await expect(joinRoomWithFreeName("ABCD", "p-x", POOL, "Loreen")).rejects.toThrow(
+            "Failed to join room: Security rules prevented access",
+        );
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(MAX_PLAYERS + 8);
+    });
+
+    it.each(["aborted", "failed-precondition"])("runs again after %s contention when someone else joined", async (code) => {
+        const contended = Object.assign(new Error("Too much contention"), { code });
+        const rooms = [roomWith(), roomWith({ players: [player("host-1", "Martin"), player("p-3", "Loreen")] })];
+        mocks.runTransaction.mockImplementation(
+            async (_db: unknown, updateFunction: (transaction: FakeTransaction) => Promise<unknown>) => {
+                const room = rooms.shift()!;
+                const result = await updateFunction({ get: async () => snapshotOf(room), update: vi.fn() });
+                if (rooms.length > 0) throw contended;
+                return result;
+            },
+        );
+        mocks.getDoc.mockResolvedValue(snapshotOf(rooms[1]));
+
+        const name = await joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen");
+
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(2);
+        expect(name).not.toBe("Loreen");
+    });
+
+    it("picks the wanted name from the pool when none is given", async () => {
+        givenTransactionSees(roomWith());
+        const name = await joinRoomWithFreeName("ABCD", "p-2", POOL);
+        expect(POOL).toContain(name);
+    });
+
+    it("reports a refusal at once when nobody else joined", async () => {
+        const denied = Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
+        const room = roomWith();
+        mocks.runTransaction.mockImplementation(
+            async (_db: unknown, updateFunction: (transaction: FakeTransaction) => Promise<unknown>) => {
+                await updateFunction({ get: async () => snapshotOf(room), update: vi.fn() });
+                throw denied;
+            },
+        );
+        mocks.getDoc.mockResolvedValue(snapshotOf(room));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).rejects.toThrow(
+            "Failed to join room: Security rules prevented access",
+        );
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a refusal at once when the room can't be read again", async () => {
+        const denied = Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
+        mocks.runTransaction.mockImplementation(
+            async (_db: unknown, updateFunction: (transaction: FakeTransaction) => Promise<unknown>) => {
+                await updateFunction({ get: async () => snapshotOf(roomWith()), update: vi.fn() });
+                throw denied;
+            },
+        );
+        mocks.getDoc.mockRejectedValue(new Error("offline"));
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).rejects.toThrow(
+            "Failed to join room: Security rules prevented access",
+        );
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("surfaces a rules rejection as a join failure", async () => {
+        mocks.runTransaction.mockRejectedValue(
+            Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" }),
+        );
+
+        await expect(joinRoomWithFreeName("ABCD", "p-2", POOL, "Loreen")).rejects.toThrow(
+            "Failed to join room: Security rules prevented access",
+        );
+        expect(mocks.runTransaction).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -750,6 +1045,13 @@ describe("the single-field room writes", () => {
         expect(mocks.updateDoc).toHaveBeenCalledWith(refFor("ABCD"), { playersAtMidQuiz: [] });
     });
 
+    it("setRoomDifficulty names a refusal by the rules apart from other failures", async () => {
+        mocks.updateDoc.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "permission-denied" }));
+        await expect(setRoomDifficulty("ABCD", "easy")).rejects.toBeInstanceOf(QuizPickRefused);
+        mocks.updateDoc.mockRejectedValueOnce(Object.assign(new Error("offline"), { code: "unavailable" }));
+        await expect(setRoomDifficulty("ABCD", "easy")).rejects.not.toBeInstanceOf(QuizPickRefused);
+    });
+
     it("wraps each write's failure with its own context", async () => {
         mocks.updateDoc.mockRejectedValue(new Error("offline"));
 
@@ -845,6 +1147,7 @@ describe("when Firebase never initialized", () => {
             "Firebase not initialized",
         );
         await expect(joinRoom("ABCD", "p-2", "Ida")).rejects.toThrow("Firebase not initialized");
+        await expect(joinRoomWithFreeName("ABCD", "p-2", ["Ida"], "Ida")).rejects.toThrow("Firebase not initialized");
         await expect(setRoomDifficulty("ABCD", "easy")).rejects.toThrow(
             "Firebase not initialized",
         );
@@ -909,6 +1212,26 @@ describe("setNextRoom", () => {
     it("needs Firebase", async () => {
         firebaseState.db = undefined;
         await expect(setNextRoom("ABCD", "EFGH")).rejects.toThrow("Firebase not initialized");
+    });
+});
+
+describe("setRevealStep", () => {
+    it("writes the reveal step on the room", async () => {
+        mocks.updateDoc.mockResolvedValue(undefined);
+        await setRevealStep("ABCD", 2);
+        expect(mocks.updateDoc).toHaveBeenCalledWith(refFor("ABCD"), { revealStep: 2 });
+    });
+
+    it("refuses a step that is not a whole number from 0", async () => {
+        for (const step of [-1, 1.5, Number.NaN]) {
+            await expect(setRevealStep("ABCD", step)).rejects.toThrow("Invalid reveal step");
+        }
+        expect(mocks.updateDoc).not.toHaveBeenCalled();
+    });
+
+    it("needs Firebase", async () => {
+        firebaseState.db = undefined;
+        await expect(setRevealStep("ABCD", 1)).rejects.toThrow("Firebase not initialized");
     });
 });
 

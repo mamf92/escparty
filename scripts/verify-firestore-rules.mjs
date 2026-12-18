@@ -28,6 +28,7 @@ import {
   getDocs,
   deleteDoc,
   runTransaction,
+  writeBatch,
 } from "firebase/firestore";
 
 const app = initializeApp({ projectId: "demo-escparty" });
@@ -80,12 +81,17 @@ const startWrite = (overrides = {}) => ({
   ...overrides,
 });
 
+// A Timestamp `days` out, as expiryFromNow (src/utils/expiry.ts) writes it.
+const daysFromNow = (days) => Timestamp.fromMillis(Date.now() + days * 24 * 60 * 60 * 1000);
+
+// The room createRoom writes, expireAt included (#248).
 async function createRoom(roomRef, id) {
   await setDoc(roomRef, {
     id,
     hostId: "host-1",
     started: false,
     createdAt: serverTimestamp(),
+    expireAt: daysFromNow(30),
     players: [{ id: "host-1", name: "Host", score: 0 }],
   });
 }
@@ -93,6 +99,44 @@ async function createRoom(roomRef, id) {
 // 1. Legitimate room creation (host)
 const { roomCode, roomRef } = freshRoom("TEST");
 await expectAllowed("create room (host)", () => createRoom(roomRef, roomCode));
+
+// 1b. Rooms expire (#248): createRoom stamps expireAt about 30 days out for
+// the TTL policy (case 1 above). The rules take it only in parties' 1-60 day
+// window, and no later write may move it (no update branch lists it). A
+// client from before #248 may still create a room without one.
+const roomExpiring = (expireAt) => {
+  const room = freshRoom("EXPB");
+  return () => setDoc(room.roomRef, {
+    id: room.roomCode, hostId: "host-1", started: false, createdAt: serverTimestamp(),
+    expireAt,
+    players: [{ id: "host-1", name: "Host", score: 0 }],
+  });
+};
+await expectAllowed("create a room with expireAt just over a day out", roomExpiring(daysFromNow(1.1)));
+await expectAllowed("create a room with expireAt just under 60 days out", roomExpiring(daysFromNow(59.9)));
+for (const [label, expireAt] of [
+  ["a far-off expireAt", daysFromNow(400)],
+  ["an expireAt just over 60 days out", daysFromNow(60.1)],
+  ["an expireAt under a day out", daysFromNow(0.9)],
+  ["an expireAt that has passed", daysFromNow(-1)],
+  ["an expireAt in millis, not a timestamp", Date.now() + 30 * 24 * 60 * 60 * 1000],
+  ["an expireAt as a string", new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()],
+]) {
+  await expectDenied(`create a room with ${label}`, roomExpiring(expireAt));
+}
+await expectDenied("move a room's expireAt after creation", () =>
+  updateDoc(roomRef, { expireAt: daysFromNow(50) })
+);
+const legacy = freshRoom("EXPL");
+await expectAllowed("create a room without expireAt (a client from before #248)", () =>
+  setDoc(legacy.roomRef, {
+    id: legacy.roomCode, hostId: "host-1", started: false, createdAt: serverTimestamp(),
+    players: [{ id: "host-1", name: "Host", score: 0 }],
+  })
+);
+await expectDenied("add an expireAt to a room made without one", () =>
+  updateDoc(legacy.roomRef, { expireAt: daysFromNow(30) })
+);
 
 // 2. Legitimate player join via arrayUnion (real addPlayerToRoom shape)
 await expectAllowed("join room (arrayUnion, valid player)", () =>
@@ -139,9 +183,113 @@ report(
   }`,
 );
 
+// 2c. joinRoomWithFreeName's write: a transaction that reads the room and
+// writes the list back with one more player. Ten clients join at the same
+// moment, all wanting the name "Same"; each picks the first free "Same",
+// "Same 2", ... in its transaction. Firestore does not retry the losers
+// itself: the join rule compares the list's size with the room's at commit
+// time, so a transaction built on a stale read is refused with
+// permission-denied. The client (joinRoomWithFreeName, and this copy of it)
+// reads again and retries when the room's players changed, so every guest
+// must land, each under its own name.
+const txJoiners = freshRoom("TXJ");
+await createRoom(txJoiners.roomRef, txJoiners.roomCode);
+const txJoinOnce = (clientDb, id) =>
+  runTransaction(clientDb, async (transaction) => {
+    const ref = doc(clientDb, "rooms", txJoiners.roomCode);
+    const room = (await transaction.get(ref)).data();
+    const taken = new Set(room.players.map((p) => p.name));
+    let name = "Same";
+    for (let n = 2; taken.has(name); n += 1) name = `Same ${n}`;
+    transaction.update(ref, { players: [...room.players, { id, name, score: 0, joinedAt: Timestamp.now() }] });
+  });
+const txJoinFrom = async (clientDb, id) => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await txJoinOnce(clientDb, id);
+    } catch (e) {
+      if (e.code !== "permission-denied" || attempt >= 40) throw e;
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 150));
+    }
+  }
+};
+const txClients = Array.from({ length: 10 }, (_, i) => `tx-${i}`).map((name) => {
+  const clientDb = getFirestore(initializeApp({ projectId: "demo-escparty" }, name));
+  connectFirestoreEmulator(clientDb, "127.0.0.1", 8080);
+  return clientDb;
+});
+await expectAllowed("ten guests join by transaction at the same moment", () =>
+  Promise.all(txClients.map((clientDb, i) => txJoinFrom(clientDb, `t-${i}`)))
+);
+const txPlayers = (await getDoc(txJoiners.roomRef)).data().players;
+report("every transactional join is in the room", "10", String(txPlayers.length - 1));
+report(
+  "no two transactional joiners share a name",
+  String(txPlayers.length),
+  String(new Set(txPlayers.map((p) => p.name)).size),
+);
+
+// 2d. A full room (#229). Rules stop at 1000 evaluated expressions per
+// write; checking every player on every write used to run out at the 13th
+// player. Now a join checks only the new entry and a score write only the
+// changed one, so a room fills to MAX_PLAYERS (32), with realistic entries,
+// and still takes the writes a quiz makes. The 33rd join is refused.
+const full = freshRoom("FULL");
+await createRoom(full.roomRef, full.roomCode);
+await updateDoc(full.roomRef, { difficulty: "easy" });
+let fullCount = 1;
+for (; fullCount < 32; fullCount += 1) {
+  try {
+    await updateDoc(full.roomRef, {
+      players: arrayUnion({ id: `full-${fullCount}`, name: `Céline Dion ${fullCount}`, score: 0, joinedAt: Timestamp.now() }),
+    });
+  } catch {
+    break;
+  }
+}
+report("32 players fit in a room", "32", String(fullCount));
+await expectDenied("a 33rd player joins a full room", () =>
+  updateDoc(full.roomRef, { players: arrayUnion({ id: "full-33", name: "One too many", score: 0, joinedAt: Timestamp.now() }) })
+);
+await expectAllowed("a guest leaves the full lobby (arrayRemove)", async () => {
+  const leaving = (await getDoc(full.roomRef)).data().players[31];
+  await updateDoc(full.roomRef, { players: arrayRemove(leaving) });
+});
+await expectAllowed("a guest joins the room again by transaction", () =>
+  runTransaction(db, async (transaction) => {
+    const room = (await transaction.get(full.roomRef)).data();
+    transaction.update(full.roomRef, {
+      players: [...room.players, { id: "full-31b", name: "Céline Dion 31", score: 0, joinedAt: Timestamp.now() }],
+    });
+  })
+);
+await expectDenied("a join that rewrites an earlier player", async () => {
+  const players = (await getDoc(full.roomRef)).data().players.slice(0, 31);
+  players[3] = { ...players[3], score: 99 };
+  await updateDoc(full.roomRef, { players: [...players, { id: "full-x", name: "X", score: 0 }] });
+});
+await expectAllowed("the full room starts", () =>
+  updateDoc(full.roomRef, { started: true, phase: "question", currentQuestionIndex: 0, phaseStartedAt: serverTimestamp() })
+);
+await expectAllowed("the last of 32 players scores (updatePlayerScore's write)", async () => {
+  const players = (await getDoc(full.roomRef)).data().players;
+  players[31] = { ...players[31], score: 1200 };
+  await updateDoc(full.roomRef, { players });
+});
+await expectAllowed("the host of 32 players scores", async () => {
+  const players = (await getDoc(full.roomRef)).data().players;
+  players[0] = { ...players[0], score: 800 };
+  await updateDoc(full.roomRef, { players });
+});
+await expectDenied("a score write that makes one of 32 scores negative", async () => {
+  const players = (await getDoc(full.roomRef)).data().players;
+  players[20] = { ...players[20], score: -5 };
+  await updateDoc(full.roomRef, { players });
+});
+
 // 3. Malicious: append a new "player" that's missing a required field. Sized
-// to exactly oldCount + 1 so this write actually reaches allPlayersValid via
-// isAddingPlayer's exact-size-match branch, rather than getting denied on a
+// to exactly oldCount + 1 so this write actually reaches the new entry's
+// isValidPlayerBasic via isAddingPlayer's exact-size-match branch, rather than getting denied on a
 // size mismatch before shape validation is ever evaluated (which would give
 // false confidence — the write is denied either way, but for the wrong
 // reason, masking a regression that removes the shape check itself).
@@ -192,12 +340,34 @@ await expectAllowed("start game after difficulty set", () =>
   updateDoc(diff2.roomRef, startWrite())
 );
 
-// 5b. Malicious: re-set difficulty after it's already been set once
+// 5b. The host may change the quiz until the game starts (the green room's
+// "Change" button), but not after, and only with the quiz keys alone.
 const diff3 = freshRoom("DIFF3");
 await createRoom(diff3.roomRef, diff3.roomCode);
-await updateDoc(diff3.roomRef, { difficulty: "easy" });
-await expectDenied("re-set difficulty after it's already set", () =>
+await updateDoc(diff3.roomRef, { difficulty: "easy", breakEvery: 5 });
+await expectAllowed("re-pick the quiz before the game starts", () =>
+  updateDoc(diff3.roomRef, { difficulty: "t-nordic-nights", breakEvery: 3 })
+);
+await expectAllowed("re-pick the quiz without a break setting", () =>
   updateDoc(diff3.roomRef, { difficulty: "hard" })
+);
+await expectDenied("re-pick the quiz with an invalid key", () =>
+  updateDoc(diff3.roomRef, { difficulty: "t-Not Valid", breakEvery: 3 })
+);
+await expectDenied("re-pick the quiz with an invalid break setting", () =>
+  updateDoc(diff3.roomRef, { difficulty: "easy", breakEvery: 7 })
+);
+await expectDenied("re-pick the quiz while forging hostId", () =>
+  updateDoc(diff3.roomRef, { difficulty: "easy", hostId: "attacker" })
+);
+await expectDenied("re-pick the quiz while flipping started", () =>
+  updateDoc(diff3.roomRef, { difficulty: "easy", started: true })
+);
+await expectAllowed("start the game after re-picking", () =>
+  updateDoc(diff3.roomRef, startWrite())
+);
+await expectDenied("re-pick the quiz after the game has started", () =>
+  updateDoc(diff3.roomRef, { difficulty: "medium", breakEvery: 5 })
 );
 
 // 5d. Legitimate: a premade quiz as the room's quiz (#72), then start it
@@ -226,7 +396,7 @@ for (const [label, value] of [
 
 // 5f. A room may be created with its quiz already named, but only a real
 // quiz key: creation used to accept any string, leaving the room stuck on a
-// quiz no client can play (difficulty is one-shot).
+// quiz no client can play (the quiz can only be re-picked before the start).
 const preset = freshRoom("PRESET");
 await expectAllowed("create a room with a premade quiz already named", () =>
   setDoc(preset.roomRef, {
@@ -249,7 +419,7 @@ await createRoom(brk.roomRef, brk.roomCode);
 await expectAllowed("set a custom quiz with its break setting", () =>
   updateDoc(brk.roomRef, { difficulty: "c-AbCdEfGhIjKlMnOpQrSt", breakEvery: 4 })
 );
-await expectDenied("change the break setting after the quiz is set", () =>
+await expectAllowed("change the break setting before the game starts", () =>
   updateDoc(brk.roomRef, { breakEvery: 0 })
 );
 const brkBad = freshRoom("BRKBAD");
@@ -312,7 +482,7 @@ const aParty = (overrides = {}) => ({
   results: {},
   revealed: false,
   createdAt: serverTimestamp(),
-  expireAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
+  expireAt: daysFromNow(30),
   ...overrides,
 });
 for (const [label, overrides] of [
@@ -322,7 +492,7 @@ for (const [label, overrides] of [
   ["seven categories", { template: { categories: Array.from({ length: 7 }, (_, i) => ({ id: `c${i}`, label: `C${i}`, max: 10 }) ) } }],
   ["a code that doesn't match its document", { code: "ZZZZ" }],
   ["a client-chosen createdAt", { createdAt: Timestamp.fromMillis(0) }],
-  ["a far-off expireAt", { expireAt: Timestamp.fromMillis(Date.now() + 400 * 24 * 60 * 60 * 1000) }],
+  ["a far-off expireAt", { expireAt: daysFromNow(400) }],
   ["an extra field", { adminOf: "everything" }],
 ]) {
   await expectDenied(`create a party with ${label}`, () => setDoc(partyRef, aParty(overrides)));
@@ -354,10 +524,18 @@ const aBallot = (overrides = {}) => Object.fromEntries(Object.entries({
   ratings: { se: { points: 12 } },
   bonuses: { se: ["wind"] },
   updatedAt: serverTimestamp(),
-  expireAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
+  expireAt: daysFromNow(30),
   ...overrides,
 }).filter(([, value]) => value !== undefined));
-await expectAllowed("save a ballot", () => setDoc(ballotRef, aBallot()));
+// A first ballot comes with its name claim (#229, case 5b).
+await expectAllowed("save a first ballot with its name claim", async () => {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "parties", partyCode, "names", "loreen"), {
+    name: "Loreen", guestId: "guest-1", expireAt: daysFromNow(30),
+  });
+  batch.set(ballotRef, aBallot());
+  await batch.commit();
+});
 await expectAllowed("update a ballot", () => setDoc(ballotRef, aBallot({ ratings: { se: { points: 10 } } })));
 await expectAllowed("read every ballot in a party", () => getDocs(collection(db, "parties", partyCode, "ballots")));
 await expectDenied("save a ballot in a party that doesn't exist", () =>
@@ -369,12 +547,436 @@ for (const [label, overrides] of [
   ["a client-chosen updatedAt", { updatedAt: Timestamp.fromMillis(0) }],
   ["an extra field", { isHost: true }],
   ["ratings that aren't a map", { ratings: [12] }],
-  ["a far-off expireAt", { expireAt: Timestamp.fromMillis(Date.now() + 400 * 24 * 60 * 60 * 1000) }],
+  ["a far-off expireAt", { expireAt: daysFromNow(400) }],
   ["no expireAt", { expireAt: undefined }],
 ]) {
-  await expectDenied(`save a ballot with ${label}`, () => setDoc(doc(db, "parties", partyCode, "ballots", "guest-2"), aBallot(overrides)));
+  await expectDenied(`save a ballot with ${label}`, () => setDoc(ballotRef, aBallot(overrides)));
 }
 await expectDenied("delete a ballot", () => deleteDoc(ballotRef));
+// 5b. Party name claims (#229, joinParty): a guest joins by creating
+// names/{key} (the name trimmed, lower case) with their first ballot in one
+// batch. A claim is never changed, so the second guest to want a name is
+// refused, ballot and all.
+const aClaim = (overrides = {}) => Object.fromEntries(Object.entries({
+  name: "Céline Dion",
+  guestId: "claim-1",
+  expireAt: daysFromNow(30),
+  ...overrides,
+}).filter(([, value]) => value !== undefined));
+const joinBatch = (clientDb, key, claim) => {
+  const batch = writeBatch(clientDb);
+  batch.set(doc(clientDb, "parties", partyCode, "names", key), claim);
+  batch.set(doc(clientDb, "parties", partyCode, "ballots", claim.guestId), aBallot({ name: claim.name, ratings: {}, bonuses: {} }));
+  return batch.commit();
+};
+await expectAllowed("claim a name with the first ballot", () => joinBatch(db, "céline dion", aClaim()));
+await expectAllowed("read a name claim", () => getDoc(doc(db, "parties", partyCode, "names", "céline dion")));
+await expectDenied("claim a name someone has", () => joinBatch(db, "céline dion", aClaim({ guestId: "claim-2", name: " CÉLINE DION" })));
+report(
+  "a refused claim writes no ballot",
+  "false",
+  String((await getDoc(doc(db, "parties", partyCode, "ballots", "claim-2"))).exists()),
+);
+await expectDenied("hand a claimed name to someone else", () =>
+  setDoc(doc(db, "parties", partyCode, "names", "céline dion"), aClaim({ guestId: "claim-2" }))
+);
+await expectDenied("give a claimed name up", () => deleteDoc(doc(db, "parties", partyCode, "names", "céline dion")));
+await expectDenied("list a party's names", () => getDocs(collection(db, "parties", partyCode, "names")));
+await expectDenied("claim a name in a party that doesn't exist", () =>
+  setDoc(doc(db, "parties", "NONE", "names", "céline dion"), aClaim())
+);
+await expectDenied("claim a name without a ballot", () =>
+  setDoc(doc(db, "parties", partyCode, "names", "abba"), aClaim({ name: "ABBA", guestId: "squatter" }))
+);
+await expectDenied("a first ballot without a claim on its name", () =>
+  setDoc(doc(db, "parties", partyCode, "ballots", "no-claim"), aBallot({ name: "Abba" }))
+);
+await expectDenied("a first ballot under someone else's claimed name", () =>
+  setDoc(doc(db, "parties", partyCode, "ballots", "claim-3"), aBallot({ name: "Céline Dion" }))
+);
+await expectDenied("a claim whose ballot has another name", async () => {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "parties", partyCode, "names", "abba"), aClaim({ name: "ABBA", guestId: "claim-4" }));
+  batch.set(doc(db, "parties", partyCode, "ballots", "claim-4"), aBallot({ name: "Lordi" }));
+  await batch.commit();
+});
+await expectDenied("rename a ballot to someone else's claimed name", () =>
+  setDoc(doc(db, "parties", partyCode, "ballots", "claim-1"), aBallot({ name: "Loreen" }))
+);
+await expectAllowed("the claimant updates their ballot", () =>
+  setDoc(doc(db, "parties", partyCode, "ballots", "claim-1"), aBallot({ name: "Céline Dion" }))
+);
+const hostPartyCode = Array.from({ length: 4 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join("");
+await expectAllowed("create a party with the host's claim and ballot in one batch", async () => {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "parties", hostPartyCode), aParty({ code: hostPartyCode }));
+  batch.set(doc(db, "parties", hostPartyCode, "names", "loreen"), aClaim({ name: "Loreen", guestId: "host-p" }));
+  batch.set(doc(db, "parties", hostPartyCode, "ballots", "host-p"), aBallot({ name: "Loreen", ratings: {}, bonuses: {} }));
+  await batch.commit();
+});
+for (const [label, key, overrides] of [
+  ["a key that isn't the name", "someone else", {}],
+  ["a key that keeps the case", "Céline Dion", {}],
+  ["no guestId", "céline dion 2", { name: "Céline Dion 2", guestId: undefined }],
+  ["an extra field", "céline dion 2", { name: "Céline Dion 2", isHost: true }],
+  ["a far-off expireAt", "céline dion 2", { name: "Céline Dion 2", expireAt: daysFromNow(400) }],
+]) {
+  await expectDenied(`claim a name with ${label}`, () => setDoc(doc(db, "parties", partyCode, "names", key), aClaim(overrides)));
+}
+// Five guests land "Käärijä" at the same moment, each on its own client:
+// exactly one gets it.
+const claimClients = Array.from({ length: 5 }, (_, i) => `claim-${i}`).map((name) => {
+  const clientDb = getFirestore(initializeApp({ projectId: "demo-escparty" }, name));
+  connectFirestoreEmulator(clientDb, "127.0.0.1", 8080);
+  return clientDb;
+});
+const claims = await Promise.allSettled(
+  claimClients.map((clientDb, i) => joinBatch(clientDb, "käärijä", aClaim({ name: "Käärijä", guestId: `race-${i}` })))
+);
+report("one of five simultaneous claims of a name lands", "1", String(claims.filter((c) => c.status === "fulfilled").length));
+report(
+  "the others are refused by the rules",
+  "4",
+  String(claims.filter((c) => c.status === "rejected" && c.reason.code === "permission-denied").length),
+);
+
+// 5j. Party nights (#231, #232): one code for an evening, above the quiz
+// rooms and scoreboard parties played in it. Created whole and open; guests
+// join with a create-only name claim in one batch (and leave by deleting both);
+// the activity list only grows by one valid entry at a time; a night closes
+// once and may hand over to a fresh night of the same host.
+const nightLetters = () => Array.from({ length: 4 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join("");
+const nightRef = (code) => doc(db, "nights", code);
+const guestRef = (code, id) => doc(db, "nights", code, "guests", id);
+const claimRef = (code, key) => doc(db, "nights", code, "names", key);
+const aNight = (code, overrides = {}) => Object.fromEntries(Object.entries({
+  code,
+  hostId: "night-host",
+  title: "Saturday at Ola's",
+  activities: [],
+  closed: false,
+  createdAt: serverTimestamp(),
+  expireAt: daysFromNow(30),
+  ...overrides,
+}).filter(([, value]) => value !== undefined));
+const aNightGuest = (overrides = {}) => Object.fromEntries(Object.entries({
+  name: "Loreen",
+  joinedAt: serverTimestamp(),
+  expireAt: daysFromNow(30),
+  ...overrides,
+}).filter(([, value]) => value !== undefined));
+const aNightClaim = (name, guestId, overrides = {}) => Object.fromEntries(Object.entries({
+  name,
+  guestId,
+  expireAt: daysFromNow(30),
+  ...overrides,
+}).filter(([, value]) => value !== undefined));
+// joinNight's write: the guest and their claim on the name, in one batch.
+const joinNightBatch = (clientDb, code, guestId, name) => {
+  const batch = writeBatch(clientDb);
+  batch.set(doc(clientDb, "nights", code, "names", name.trim().toLowerCase()), aNightClaim(name, guestId));
+  batch.set(doc(clientDb, "nights", code, "guests", guestId), aNightGuest({ name }));
+  return batch.commit();
+};
+// leaveNight's write: both documents deleted together.
+const leaveNightBatch = (clientDb, code, guestId, name) => {
+  const batch = writeBatch(clientDb);
+  batch.delete(doc(clientDb, "nights", code, "guests", guestId));
+  batch.delete(doc(clientDb, "nights", code, "names", name.trim().toLowerCase()));
+  return batch.commit();
+};
+// A night made on its own (no host guest), for cases that are about the night.
+const newNight = async (overrides = {}) => {
+  const code = nightLetters();
+  await setDoc(nightRef(code), aNight(code, overrides));
+  return code;
+};
+const roomIn = async (nightCode, overrides = {}) => {
+  const code = nightLetters();
+  await setDoc(doc(db, "rooms", code), {
+    id: code,
+    hostId: "host-1",
+    started: false,
+    createdAt: serverTimestamp(),
+    players: [{ id: "host-1", name: "Host", score: 0 }],
+    ...(nightCode ? { nightCode } : {}),
+    ...overrides,
+  });
+  return code;
+};
+const partyIn = async (nightCode) => {
+  const code = nightLetters();
+  await setDoc(doc(db, "parties", code), aParty({ code, ...(nightCode ? { nightCode } : {}) }));
+  return code;
+};
+const anActivity = (kind, code, overrides = {}) => ({ kind, code, title: kind === "quiz" ? "Pub quiz" : "Grand final", ...overrides });
+
+// Creation
+const badNightCode = nightLetters();
+for (const [label, overrides] of [
+  ["a code that doesn't match its document", { code: "ZZZZ" }],
+  ["an activity already listed", { activities: [anActivity("quiz", "ABBA")] }],
+  ["the night already closed", { closed: true }],
+  ["a client-chosen createdAt", { createdAt: Timestamp.fromMillis(0) }],
+  ["a far-off expireAt", { expireAt: daysFromNow(400) }],
+  ["an expireAt that is already near", { expireAt: daysFromNow(0) }],
+  ["no expireAt", { expireAt: undefined }],
+  ["no title", { title: "" }],
+  ["a 61-character title", { title: "x".repeat(61) }],
+  ["no host", { hostId: "" }],
+  ["a 65-character host id", { hostId: "h".repeat(65) }],
+  ["a host id that isn't a string", { hostId: 7 }],
+  ["a moved-to code", { movedTo: "ABBA" }],
+  ["an extra field", { adminOf: "everything" }],
+]) {
+  await expectDenied(`create a night with ${label}`, () => setDoc(nightRef(badNightCode), aNight(badNightCode, overrides)));
+}
+await expectDenied("create a night under a lowercase code", () => setDoc(nightRef("abcd"), aNight("abcd")));
+const nightCode = nightLetters();
+await expectAllowed("create a night with the host's guest and claim in one batch", async () => {
+  const batch = writeBatch(db);
+  batch.set(nightRef(nightCode), aNight(nightCode));
+  batch.set(claimRef(nightCode, "ola"), aNightClaim("Ola", "night-host"));
+  batch.set(guestRef(nightCode, "night-host"), aNightGuest({ name: "Ola" }));
+  await batch.commit();
+});
+await expectAllowed("read a night by code", () => getDoc(nightRef(nightCode)));
+await expectDenied("list the nights collection", async () => {
+  const snap = await getDocs(collection(db, "nights"));
+  if (snap.size > 0) throw { code: "unexpectedly-succeeded", size: snap.size };
+});
+await expectDenied("create over an existing night", () => setDoc(nightRef(nightCode), aNight(nightCode)));
+await expectDenied("delete a night", () => deleteDoc(nightRef(nightCode)));
+await expectDenied("change a night's title", () => updateDoc(nightRef(nightCode), { title: "Elsewhere" }));
+await expectDenied("change a night's host", () => updateDoc(nightRef(nightCode), { hostId: "attacker" }));
+
+// Guests and name claims
+const guestClients = claimClients;
+await expectAllowed("join a night with a claim on the name, in one batch", () => joinNightBatch(guestClients[0], nightCode, "ng-1", "Loreen"));
+await expectAllowed("read the roster of a night", async () => {
+  const snap = await getDocs(collection(db, "nights", nightCode, "guests"));
+  if (snap.size !== 2) throw { code: "wrong-roster", size: snap.size };
+});
+await expectAllowed("read a name claim in a night", () => getDoc(claimRef(nightCode, "loreen")));
+await expectDenied("list a night's names", () => getDocs(collection(db, "nights", nightCode, "names")));
+await expectDenied("claim a name someone has in a night", () => joinNightBatch(guestClients[1], nightCode, "ng-2", " LOREEN "));
+report(
+  "a refused night claim writes no guest",
+  "false",
+  String((await getDoc(guestRef(nightCode, "ng-2"))).exists()),
+);
+await expectDenied("a guest without a claim on their name", () => setDoc(guestRef(nightCode, "ng-3"), aNightGuest({ name: "Lordi" })));
+await expectDenied("a claim without a guest", () => setDoc(claimRef(nightCode, "lordi"), aNightClaim("Lordi", "ng-3")));
+await expectDenied("a guest under someone else's claimed name", () => setDoc(guestRef(nightCode, "ng-3"), aNightGuest({ name: "Loreen" })));
+await expectDenied("a claim whose guest has another name", async () => {
+  const batch = writeBatch(db);
+  batch.set(claimRef(nightCode, "lordi"), aNightClaim("Lordi", "ng-4"));
+  batch.set(guestRef(nightCode, "ng-4"), aNightGuest({ name: "Hatari" }));
+  await batch.commit();
+});
+await expectDenied("a claim for another guest's id", async () => {
+  const batch = writeBatch(db);
+  batch.set(claimRef(nightCode, "lordi"), aNightClaim("Lordi", "ng-5"));
+  batch.set(guestRef(nightCode, "ng-4"), aNightGuest({ name: "Lordi" }));
+  await batch.commit();
+});
+for (const [label, key, guestOverrides, claimOverrides] of [
+  ["a key that isn't the name", "someone else", {}, {}],
+  ["a key that keeps the case", "Lordi", {}, {}],
+  ["a 41-character name", "x".repeat(41), { name: "x".repeat(41) }, { name: "x".repeat(41) }],
+  ["a client-chosen joinedAt", "lordi", { joinedAt: Timestamp.fromMillis(0) }, {}],
+  ["an extra field on the guest", "lordi", { isHost: true }, {}],
+  ["a far-off expireAt on the guest", "lordi", { expireAt: daysFromNow(400) }, {}],
+  ["a far-off expireAt on the claim", "lordi", {}, { expireAt: daysFromNow(400) }],
+  ["an extra field on the claim", "lordi", {}, { isHost: true }],
+  ["a 65-character guest id", "lordi", {}, { guestId: "g".repeat(65) }],
+]) {
+  await expectDenied(`join a night with ${label}`, async () => {
+    const guestName = guestOverrides.name ?? "Lordi";
+    const guestId = claimOverrides.guestId ?? "ng-6";
+    const batch = writeBatch(db);
+    batch.set(claimRef(nightCode, key), aNightClaim(guestName, guestId, claimOverrides));
+    batch.set(guestRef(nightCode, guestId), aNightGuest({ name: guestName, ...guestOverrides }));
+    await batch.commit();
+  });
+}
+await expectDenied("join a night that doesn't exist", () => joinNightBatch(db, "NONE", "ng-1", "Loreen"));
+await expectDenied("rename a guest", () => setDoc(guestRef(nightCode, "ng-1"), aNightGuest({ name: "Netta" })));
+await expectDenied("hand a claimed name to someone else", () => setDoc(claimRef(nightCode, "loreen"), aNightClaim("Loreen", "ng-2")));
+
+// Five guests land "Käärijä" at the same moment, each on its own client:
+// exactly one gets it.
+const nightClaims = await Promise.allSettled(
+  claimClients.map((clientDb, i) => joinNightBatch(clientDb, nightCode, `nrace-${i}`, "Käärijä"))
+);
+report("one of five simultaneous night claims of a name lands", "1", String(nightClaims.filter((c) => c.status === "fulfilled").length));
+report(
+  "the others are refused by the rules",
+  "4",
+  String(nightClaims.filter((c) => c.status === "rejected" && c.reason.code === "permission-denied").length),
+);
+const raceGuests = (await getDocs(collection(db, "nights", nightCode, "guests"))).docs.filter((d) => d.id.startsWith("nrace-"));
+report("only the winner is on the roster", "1", String(raceGuests.length));
+
+// Leaving: guest and claim go together, so the name is free again.
+await expectDenied("leave a night, deleting the guest but not the claim", () => deleteDoc(guestRef(nightCode, "ng-1")));
+await expectDenied("leave a night, deleting the claim but not the guest", () => deleteDoc(claimRef(nightCode, "loreen")));
+await expectDenied("delete a guest and another guest's claim", async () => {
+  const batch = writeBatch(db);
+  batch.delete(guestRef(nightCode, "ng-1"));
+  batch.delete(claimRef(nightCode, "ola"));
+  await batch.commit();
+});
+await expectAllowed("leave a night (guest and claim in one batch)", () => leaveNightBatch(db, nightCode, "ng-1", "Loreen"));
+report("the name is free after a leave", "false", String((await getDoc(claimRef(nightCode, "loreen"))).exists()));
+await expectAllowed("another guest takes the freed name", () => joinNightBatch(guestClients[2], nightCode, "ng-7", "Loreen"));
+
+// Rooms and parties made in a night
+const roomInNight = await roomIn(nightCode);
+await expectDenied("create a room for a night that doesn't exist", () => roomIn("NONE"));
+await expectDenied("create a room with a lowercase night code", () => roomIn("abcd"));
+await expectDenied("create a room with a night code that isn't a string", () => roomIn(7));
+await expectDenied("point a room outside a night at a night afterwards", async () => {
+  const code = await roomIn(null);
+  await updateDoc(doc(db, "rooms", code), { nightCode });
+});
+await expectDenied("move a room to another night", async () => {
+  const other = await newNight();
+  await updateDoc(doc(db, "rooms", roomInNight), { nightCode: other });
+});
+await expectDenied("create a party for a night that doesn't exist", () => partyIn("NONE"));
+const partyInNight = await partyIn(nightCode);
+await expectDenied("move a party to another night", async () => {
+  const other = await newNight();
+  await updateDoc(doc(db, "parties", partyInNight), { nightCode: other });
+});
+
+// Party ballots: deletable (with their claim) only in a night's party
+const nightGuestBallot = (guestId, name) => {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "parties", partyInNight, "names", name.trim().toLowerCase()), aClaim({ name, guestId }));
+  batch.set(doc(db, "parties", partyInNight, "ballots", guestId), aBallot({ name, ratings: {}, bonuses: {} }));
+  return batch.commit();
+};
+await nightGuestBallot("npg-1", "Netta");
+await expectDenied("delete a ballot in a night's party, leaving its claim", () =>
+  deleteDoc(doc(db, "parties", partyInNight, "ballots", "npg-1"))
+);
+await expectDenied("delete a claim in a night's party, leaving its ballot", () =>
+  deleteDoc(doc(db, "parties", partyInNight, "names", "netta"))
+);
+await expectAllowed("delete a ballot and its claim in a night's party (a leave)", async () => {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "parties", partyInNight, "ballots", "npg-1"));
+  batch.delete(doc(db, "parties", partyInNight, "names", "netta"));
+  await batch.commit();
+});
+await expectAllowed("the freed name can be claimed again in the party", () => nightGuestBallot("npg-2", "Netta"));
+await expectDenied("delete a ballot and its claim in a standalone party", async () => {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "parties", partyCode, "ballots", "claim-1"));
+  batch.delete(doc(db, "parties", partyCode, "names", "céline dion"));
+  await batch.commit();
+});
+
+// Listing activities
+const listed = await newNight();
+const roomA = await roomIn(listed);
+const roomOutside = await roomIn(null);
+const roomElsewhere = await roomIn(nightCode);
+const partyA = await partyIn(listed);
+await expectAllowed("list a quiz room made in the night", () =>
+  updateDoc(nightRef(listed), { activities: arrayUnion(anActivity("quiz", roomA)) })
+);
+await expectAllowed("list a scoreboard party made in the night", () =>
+  updateDoc(nightRef(listed), { activities: arrayUnion(anActivity("scoreboard", partyA)) })
+);
+for (const [label, activity] of [
+  ["a room made outside any night", anActivity("quiz", roomOutside)],
+  ["a room made in another night", anActivity("quiz", roomElsewhere)],
+  ["a room that doesn't exist", anActivity("quiz", "NONE")],
+  ["a party that is really a room's code", anActivity("scoreboard", roomA)],
+  ["a room listed as a party", anActivity("quiz", partyA)],
+  ["a lowercase code", anActivity("quiz", roomA.toLowerCase())],
+  ["an unknown kind", anActivity("karaoke", roomA)],
+  ["no title", anActivity("quiz", roomA, { title: "" })],
+  ["an 81-character title", anActivity("quiz", roomA, { title: "x".repeat(81) })],
+  ["an extra key", anActivity("quiz", roomA, { winner: "me" })],
+  ["something that isn't a map", "quiz:" + roomA],
+]) {
+  // arrayUnion skips an entry the list already has, so a repeat of roomA's
+  // quiz can't be what is refused here: each of these differs from it.
+  await expectDenied(`list ${label}`, () => updateDoc(nightRef(listed), { activities: arrayUnion(activity) }));
+}
+const listedNow = (await getDoc(nightRef(listed))).data().activities;
+await expectDenied("list two activities in one write", async () => {
+  const [r1, r2] = [await roomIn(listed), await roomIn(listed)];
+  await updateDoc(nightRef(listed), { activities: [...listedNow, anActivity("quiz", r1), anActivity("quiz", r2)] });
+});
+await expectDenied("rewrite an earlier activity while adding one", async () => {
+  const r = await roomIn(listed);
+  await updateDoc(nightRef(listed), {
+    activities: [anActivity("quiz", roomA, { title: "Renamed" }), listedNow[1], anActivity("quiz", r)],
+  });
+});
+await expectDenied("drop an earlier activity while adding one", async () => {
+  const r = await roomIn(listed);
+  await updateDoc(nightRef(listed), { activities: [listedNow[1], anActivity("quiz", r)] });
+});
+await expectDenied("reorder the activities", () =>
+  updateDoc(nightRef(listed), { activities: [listedNow[1], listedNow[0]] })
+);
+await expectDenied("clear the activities", () => updateDoc(nightRef(listed), { activities: [] }));
+await expectDenied("list an activity and close the night in one write", async () => {
+  const r = await roomIn(listed);
+  await updateDoc(nightRef(listed), { activities: arrayUnion(anActivity("quiz", r)), closed: true });
+});
+const capped = await newNight();
+for (let i = 0; i < 20; i += 1) {
+  const r = await roomIn(capped);
+  await updateDoc(nightRef(capped), { activities: arrayUnion(anActivity("quiz", r, { title: `Round ${i + 1}` })) });
+}
+await expectDenied("list a 21st activity", async () => {
+  const r = await roomIn(capped);
+  await updateDoc(nightRef(capped), { activities: arrayUnion(anActivity("quiz", r)) });
+});
+
+// Closing
+const closing = await newNight();
+const closingRoom = await roomIn(closing);
+await expectDenied("close a night and change its title", () => updateDoc(nightRef(closing), { closed: true, title: "Elsewhere" }));
+await expectAllowed("close a night", () => updateDoc(nightRef(closing), { closed: true }));
+await expectDenied("reopen a closed night", () => updateDoc(nightRef(closing), { closed: false }));
+await expectDenied("list an activity in a closed night", () =>
+  updateDoc(nightRef(closing), { activities: arrayUnion(anActivity("quiz", closingRoom)) })
+);
+await expectDenied("join a closed night", async () => {
+  const batch = writeBatch(db);
+  batch.set(claimRef(closing, "late"), aNightClaim("Late", "late-1"));
+  batch.set(guestRef(closing, "late-1"), aNightGuest({ name: "Late" }));
+  await batch.commit();
+});
+
+// Moving on to a fresh night
+const movingFrom = await newNight();
+const freshTarget = await newNight();
+const strangers = await newNight({ hostId: "someone-else" });
+const usedTarget = await newNight();
+await updateDoc(nightRef(usedTarget), { activities: arrayUnion(anActivity("quiz", await roomIn(usedTarget))) });
+const closedTarget = await newNight();
+await updateDoc(nightRef(closedTarget), { closed: true });
+await expectDenied("move on without closing", () => updateDoc(nightRef(movingFrom), { movedTo: freshTarget }));
+await expectDenied("move on to a night that doesn't exist", () => updateDoc(nightRef(movingFrom), { movedTo: "NONE", closed: true }));
+await expectDenied("move on to a lowercase code", () => updateDoc(nightRef(movingFrom), { movedTo: "abcd", closed: true }));
+await expectDenied("move on to itself", () => updateDoc(nightRef(movingFrom), { movedTo: movingFrom, closed: true }));
+await expectDenied("move on to a stranger's night", () => updateDoc(nightRef(movingFrom), { movedTo: strangers, closed: true }));
+await expectDenied("move on to a night that already has activities", () => updateDoc(nightRef(movingFrom), { movedTo: usedTarget, closed: true }));
+await expectDenied("move on from a night that is already closed", () => updateDoc(nightRef(closing), { movedTo: freshTarget, closed: true }));
+await expectDenied("move on to a night that is closed", () => updateDoc(nightRef(movingFrom), { movedTo: closedTarget, closed: true }));
+await expectDenied("move on and change the title", () => updateDoc(nightRef(movingFrom), { movedTo: freshTarget, closed: true, title: "Elsewhere" }));
+await expectAllowed("move on to a fresh night of the same host", () => updateDoc(nightRef(movingFrom), { movedTo: freshTarget, closed: true }));
+await expectDenied("move on a second time", () => newNight().then((other) => updateDoc(nightRef(movingFrom), { movedTo: other })));
+
 await expectAllowed("read a contest lineup", () => getDoc(doc(db, "contests", "burgas-2027-final")));
 await expectDenied("write a contest lineup", () =>
   setDoc(doc(db, "contests", "burgas-2027-final"), { acts: [] })
@@ -423,9 +1025,9 @@ report(
 );
 
 // 6b. Malicious: same-size players array during an active game, but with a
-// malformed entry (missing name/score) — exercises allPlayersValid via
+// malformed entry (missing name/score) — exercises changedPlayersValid via
 // isUpdatingPlayerScores specifically, the other of the two branches this
-// PR fixed. Without this, a regression that dropped allPlayersValid from
+// PR fixed. Without this, a regression that dropped changedPlayersValid from
 // just this branch would go undetected even though test 3/3b above cover
 // the isAddingPlayer branch.
 const score1b = freshRoom("SCOREB");
@@ -648,6 +1250,7 @@ const early = await startedRoom("PHASEEARLY");
 const skip = await startedRoom("PHASESKIP");
 const wrongBreak = await startedRoom("PHASEBRK");
 const toResults = await startedRoom("PHASERES");
+const revealMix = await startedRoom("PHASEREVMIX");
 const forgedClock = await startedRoom("PHASECLK");
 const piggyScore = await startedRoom("PHASEPIG");
 const resumeTooSoon = await startedRoom("PHASERSM");
@@ -838,6 +1441,79 @@ await expectDenied("point it somewhere else afterwards", () =>
 );
 await expectDenied("the next round's code riding along with scores", () =>
   updateDoc(score1.roomRef, { nextRoomCode: nextCode, players: [{ id: "host-1", name: "Host", score: 1 }] })
+);
+
+// 14b. The host revealing the standings (#207): `revealStep` moves forward
+// only, only in the results, as an integer up to 100. (No auth, so who writes
+// it isn't checked, #115.)
+await expectDenied("create a room that is already revealed", () => {
+  const { roomCode: c, roomRef: r } = freshRoom("REVEALNEW");
+  return setDoc(r, {
+    id: c,
+    hostId: "host-1",
+    started: false,
+    createdAt: serverTimestamp(),
+    players: [{ id: "host-1", name: "Host", score: 0 }],
+    revealStep: 1,
+  });
+});
+await expectDenied("reveal in a room still playing", () =>
+  updateDoc(score1.roomRef, { revealStep: 1 })
+);
+await expectDenied("a reveal step that is not an integer", () =>
+  updateDoc(toResults, { revealStep: 1.5 })
+);
+await expectDenied("a reveal step that is a string", () =>
+  updateDoc(toResults, { revealStep: "1" })
+);
+await expectDenied("a negative reveal step", () =>
+  updateDoc(toResults, { revealStep: -1 })
+);
+await expectDenied("a reveal step past 100", () =>
+  updateDoc(toResults, { revealStep: 101 })
+);
+await expectAllowed("start the reveal (step 1)", () =>
+  updateDoc(toResults, { revealStep: 1 })
+);
+await expectAllowed("repeat the same reveal step", () =>
+  updateDoc(toResults, { revealStep: 1 })
+);
+await expectAllowed("reveal everything (step 3)", () =>
+  updateDoc(toResults, { revealStep: 3 })
+);
+await expectDenied("take the reveal back a step", () =>
+  updateDoc(toResults, { revealStep: 2 })
+);
+await expectDenied("reset the reveal to 0", () =>
+  updateDoc(toResults, { revealStep: 0 })
+);
+await expectAllowed("reveal up to the cap (100)", () =>
+  updateDoc(toResults, { revealStep: 100 })
+);
+// The mixes below need a room still inside the 30s grace (`toResults` is
+// past it by now), so the denials come from the reveal rule's hasOnly and
+// not from the finished-room check. It reaches the results here, its 15s
+// slot long over.
+await expectAllowed("a second room reaches the results", () =>
+  updateDoc(revealMix, advanceTo("results", 0))
+);
+await expectAllowed("start the reveal in a room inside the grace", () =>
+  updateDoc(revealMix, { revealStep: 1 })
+);
+await expectDenied("the reveal step riding along with scores (inside the grace)", () =>
+  updateDoc(revealMix, { revealStep: 2, players: [{ id: "host-1", name: "Host", score: 5 }] })
+);
+await expectDenied("the reveal step riding along with the next round's code", () =>
+  updateDoc(revealMix, { revealStep: 2, nextRoomCode: nextCode })
+);
+await expectDenied("the reveal step riding along with a phase change", () =>
+  updateDoc(revealMix, { revealStep: 2, ...advanceTo("question", 1) })
+);
+await expectAllowed("a late score write in a room that already carries a reveal step", () =>
+  updateDoc(revealMix, { players: [{ id: "host-1", name: "Host", score: 5 }] })
+);
+await expectAllowed("point a room that already carries a reveal step at the next round", () =>
+  updateDoc(revealMix, { nextRoomCode: nextCode })
 );
 
 // 15. The waiting room (#65): players mark themselves ready, and the host
