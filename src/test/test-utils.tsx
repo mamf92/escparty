@@ -1,20 +1,19 @@
 import type { ReactElement, ReactNode } from "react";
 import { MemoryRouter, type InitialEntry } from "react-router-dom";
-import { ThemeProvider } from "styled-components";
 import { render, type RenderOptions, type RenderResult } from "@testing-library/react";
-import { theme } from "../styles/theme";
+import { DesignThemeProvider } from "../design/DesignThemeProvider";
 
 /**
- * The two providers every screen in this app is mounted under in `App.tsx`:
- * styled-components' `ThemeProvider` (so `theme.colors.*` in a styled block
- * resolves instead of throwing) and a router (so `useNavigate`/`<Link>` work).
+ * The providers every screen in this app is mounted under in `App.tsx`:
+ * the design system's `DesignThemeProvider` (Calm or Sparkle) and a router
+ * (so `useNavigate`/`<Link>` work).
  *
  * `MemoryRouter` stands in for the app's `HashRouter` — routes are still
  * `#/...` in the browser, but in a test the history lives in memory, so a
  * test can start on any route without touching `window.location`.
  */
 const Providers = ({ children }: { children: ReactNode }) => (
-  <ThemeProvider theme={theme}>{children}</ThemeProvider>
+  <DesignThemeProvider>{children}</DesignThemeProvider>
 );
 
 export type RenderWithProvidersOptions = Omit<RenderOptions, "wrapper"> & {
@@ -23,6 +22,8 @@ export type RenderWithProvidersOptions = Omit<RenderOptions, "wrapper"> & {
    * with router state: `[{ pathname: "/quiz/easy", state: { ... } }]`.
    */
   initialEntries?: InitialEntry[];
+  /** Which of `initialEntries` is current (default: the last), to test Back. */
+  initialIndex?: number;
 };
 
 /**
@@ -33,11 +34,11 @@ export type RenderWithProvidersOptions = Omit<RenderOptions, "wrapper"> & {
  */
 export const renderWithProviders = (
   ui: ReactElement,
-  { initialEntries = ["/"], ...options }: RenderWithProvidersOptions = {},
+  { initialEntries = ["/"], initialIndex, ...options }: RenderWithProvidersOptions = {},
 ): RenderResult =>
   render(ui, {
     wrapper: ({ children }) => (
-      <MemoryRouter initialEntries={initialEntries}>
+      <MemoryRouter initialEntries={initialEntries} initialIndex={initialIndex}>
         <Providers>{children}</Providers>
       </MemoryRouter>
     ),

@@ -1,0 +1,84 @@
+/*
+  Layout for the scoreboard party screens (#178). Layout only: the look
+  comes from the design system (src/design), so nothing here sets a
+  colour, border, background or shadow.
+*/
+
+/*
+  The big screen's QR code. It's drawn at 240px for a TV across the room,
+  but the same screen opens on a phone too, where the row it sits in is
+  narrower than that: it shrinks to fit rather than spilling out.
+*/
+.party-qr {
+  align-self: center;
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+}
+
+/* The join link is one long word; it wraps instead of widening the row. */
+.party-link {
+  overflow-wrap: anywhere;
+}
+
+/* A second label in one field group sits clear of the field above it. */
+.party-label-gap {
+  margin-top: var(--esc-space-3);
+}
+
+/* The room's tab panel and the awards' live region stack their sections
+   like the page around them does. */
+.party-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esc-space-4);
+}
+
+/* The name reel: the landed name between its neighbours, which sit back.
+   A swipe on it steps the reel rather than scrolling the page. */
+.party-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esc-space-4);
+}
+
+.party-reel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esc-space-3);
+  touch-action: none;
+  user-select: none;
+}
+
+.party-reel-edge {
+  opacity: 0.55;
+  text-align: center;
+}
+
+.party-reel-name {
+  min-height: calc(var(--esc-target-min) * 1.5);
+  align-items: center;
+  justify-content: center;
+}
+
+/* The rating nav under the sheet: previous act, bonus points, next act. A
+   missing side keeps its place, so the others don't jump between acts. */
+.esc-app .lycra-pane.party-actnav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esc-space-2);
+  align-items: stretch;
+}
+
+.esc-app .party-actnav .lycra {
+  padding-inline: var(--esc-space-2);
+  text-align: center;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+.party-actnav-gap {
+  display: block;
+}

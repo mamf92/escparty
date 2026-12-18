@@ -1,0 +1,175 @@
+/*
+  ESCParty design tokens — the one place a colour, font, size, radius or
+  shadow is decided. Rules: docs/design/design-system.md.
+
+  The language is "Bobby Socks": white, black and pink sequins on a dark
+  pink stage, after Norway's 1985 winners. Every screen is the same stage
+  with a disco ball hanging over it; forms sit on white cards, choices are
+  dark tiles that turn hot pink when picked, actions are white buttons, and
+  the screen's next step is the one black button.
+
+  The two themes share every token but the stage itself:
+
+    :root / [data-theme="calm"]   Calm: a still ball in muted pinks
+    [data-theme="sparkle"]        Sparkle: pink sequins and a turning ball
+
+  A card is a token scope: surface.css sets the card's own ink, label,
+  focus and marker colours on `.lycra-pane.is-card`, so everything inside
+  reads `--esc-ink` and gets the dark ink without knowing it is on a card.
+*/
+
+:root,
+:root[data-theme="calm"] {
+  /* Type. Two families, loaded in index.html. */
+  --esc-font-display: "Righteous", "Segoe UI", system-ui, sans-serif;
+  --esc-font-body: "DM Sans", "Segoe UI", system-ui, sans-serif;
+
+  --esc-text-display: 2.5rem;
+  --esc-text-title: 2.25rem;
+  --esc-text-heading: 1.25rem;
+  --esc-text-control: 1rem;
+  --esc-text-body: 1rem;
+  --esc-text-sub: 0.875rem;
+  --esc-title-tracking: 0.01em;
+
+  /* Space, on a 4px step. */
+  --esc-space-1: 0.25rem;
+  --esc-space-2: 0.5rem;
+  --esc-space-3: 0.75rem;
+  --esc-space-4: 1rem;
+  --esc-space-5: 1.25rem;
+  --esc-space-6: 1.5rem;
+  --esc-space-8: 2rem;
+
+  --esc-radius-control: 18px;
+  --esc-radius-field: 16px;
+  --esc-radius-card: 28px;
+  --esc-target-min: 52px;
+
+  /*
+    The stage: a bright berry pink, brightest under the ball (the gradient's
+    first stop, which contrast.test.ts holds stage text against), and light
+    enough at its foot that the dark tiles stand off it.
+  */
+  --esc-bg: #6e1150;
+  --esc-screen: radial-gradient(ellipse 160% 70% at 50% 0%, #a0156c 0%, #6e1150 62%, #520c3b 100%);
+  /*
+    The disco ball: how big it is and how far below the stage's top edge it
+    hangs (just under the app bar). Stage.tsx reads both from here, so the
+    header's room for it can't drift: the ball is 24% of the stage's width,
+    84px to 200px (`cqw` is the stage's width; stage.css makes `.esc-app`
+    the container, and keeps a fixed size where `cqw` isn't supported).
+  */
+  --esc-ball-size: 96px;
+  --esc-ball-hang: 56px;
+
+  /* The desktop phone around the stage. */
+  --esc-backdrop: #1a0612;
+  --esc-frame: #0b0408;
+  --esc-bezel: #000000;
+  --esc-home-bar: #333333;
+  --esc-frame-glow: rgba(0, 0, 0, 0.5);
+
+  /* Ink on the stage. */
+  --esc-ink: #ffffff;
+  --esc-ink-muted: #fce3f1;
+  --esc-title: #ffffff;
+
+  /* The wait (Loader): a dark veil over the screen, and the ball's glow. */
+  --esc-scrim: rgba(26, 6, 18, 0.86);
+  --esc-loader-glow: rgba(255, 150, 205, 0.35);
+  --esc-link: #ffc2e0;
+  --esc-focus: #ffc2e0;
+  /* Check and cross on a dark tile. A card swaps in darker ones. */
+  --esc-correct: #6be39a;
+  --esc-wrong: #ff8a95;
+  /*
+    The same stage ink under its own name, for the dark surfaces (a tile,
+    the black button) to set back after a card or a white button changed
+    --esc-ink around them.
+  */
+  --esc-stage-ink: #ffffff;
+  --esc-stage-ink-muted: #fce3f1;
+  --esc-stage-correct: #6be39a;
+  --esc-stage-wrong: #ff8a95;
+
+  /* The one accent: what is chosen, set in white. */
+  --esc-accent: #e0177e;
+  --esc-on-accent: #ffffff;
+  --esc-on-accent-muted: #ffffff;
+  --esc-accent-press: inset 0 3px 8px rgba(90, 0, 45, 0.45);
+
+  /* A white card, and its ink (applied as a scope by surface.css). */
+  --esc-card: #ffffff;
+  --esc-card-ink: #140810;
+  --esc-card-ink-muted: #6a3a58;
+  --esc-card-label: #a30a58;
+  --esc-card-focus: #c2106e;
+  --esc-card-correct: #0f6a36;
+  --esc-card-wrong: #b3122a;
+  --esc-card-lift: 0 24px 44px rgba(15, 0, 10, 0.5);
+  /* Inside a card: blush controls and wells, with Pearl's soft depth. */
+  --esc-blush: #f6e2ee;
+  --esc-blush-hover: #f1d3e4;
+  --esc-light: #ffffff;
+  --esc-shade: rgba(150, 60, 110, 0.32);
+  --esc-raise-sm: -3px -3px 8px var(--esc-light), 4px 4px 10px var(--esc-shade);
+  --esc-inset: inset 4px 5px 10px var(--esc-shade), inset -4px -4px 10px var(--esc-light);
+  --esc-well: inset 3px 4px 9px var(--esc-shade), inset -3px -3px 8px var(--esc-light);
+
+  /* A white button on the stage: an action. */
+  --esc-button: #ffffff;
+  --esc-button-hover: #fcedf5;
+  --esc-on-button: #140810;
+  --esc-button-lift: 0 8px 18px rgba(15, 0, 10, 0.4);
+  --esc-button-press: inset 0 3px 8px rgba(120, 30, 80, 0.3);
+
+  /* The black button: the screen's next step. */
+  --esc-primary: #140810;
+  --esc-primary-hover: #2a1420;
+  --esc-on-primary: #ffffff;
+  --esc-primary-lift: 0 14px 30px rgba(15, 0, 10, 0.55), inset 0 0 0 2px rgba(255, 255, 255, 0.18);
+  --esc-primary-press: inset 0 4px 10px rgba(0, 0, 0, 0.8);
+
+  /* A dark tile on the stage: a choice, or a row of information. */
+  --esc-tile: rgba(58, 10, 38, 0.9);
+  --esc-tile-hover: rgba(84, 20, 58, 0.92);
+  --esc-tile-sunk: rgba(22, 3, 14, 0.94);
+  --esc-tile-edge: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --esc-tile-press: inset 0 3px 8px rgba(0, 0, 0, 0.5);
+  /* A picked tile turns hot pink, and stands out. */
+  --esc-tile-chosen-lift: 0 10px 24px rgba(15, 0, 10, 0.5);
+
+  /* Unavailable: solid, so it never shows the stage through it. */
+  --esc-disabled: #24101c;
+  --esc-on-disabled: #c9a9bb;
+
+  /* The Sparkle mode switch when on. */
+  --esc-switch-on: #e0177e;
+  --esc-on-switch: #e0177e;
+  --esc-switch-ring: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+
+  /*
+    Stage text sits over the ball's spots of light, so it keeps a solid
+    dark outline: four unblurred copies a pixel out on each diagonal, so
+    every glyph edge meets the halo, never the spot (contrast.test.ts holds
+    the ink to 4.5:1 on it). A soft glow rounds it off; Sparkle widens it.
+  */
+  --esc-halo: #1e0014;
+  --esc-stage-text-shadow: -1px -1px 0 var(--esc-halo), 1px -1px 0 var(--esc-halo), -1px 1px 0 var(--esc-halo), 1px 1px 0 var(--esc-halo), 0 0 4px var(--esc-halo);
+
+  --esc-press: 120ms ease-out;
+
+  color-scheme: dark;
+}
+
+/*
+  Sparkle: the same cards, buttons and tiles. Only the stage changes: pink
+  sequins (Stage.tsx draws them in WebGL; this gradient is what shows
+  without it) and a turning disco ball, so stage text keeps a shadow, with
+  a wide soft glow that dims the bright sequins right behind each line.
+*/
+:root[data-theme="sparkle"] {
+  --esc-screen: radial-gradient(ellipse 160% 70% at 50% 0%, #a0156c 0%, #6e1150 62%, #520c3b 100%);
+  --esc-stage-text-shadow: -1px -1px 0 var(--esc-halo), 1px -1px 0 var(--esc-halo), -1px 1px 0 var(--esc-halo), 1px 1px 0 var(--esc-halo), 0 0 4px var(--esc-halo), 0 1px 8px var(--esc-halo), 0 0 14px var(--esc-halo);
+}

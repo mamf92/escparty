@@ -1,0 +1,299 @@
+/*
+  App-wide base and accessibility rules for both themes
+  (docs/design/design-system.md). Everything here reads tokens.css.
+*/
+
+html,
+body {
+  background: var(--esc-backdrop);
+  color: var(--esc-ink);
+  font-family: var(--esc-font-body);
+}
+
+/*
+  Stage text: a spot of light (or, in Sparkle, a bright sequin) can land
+  behind it, so in both themes it carries a solid dark outline
+  (`--esc-stage-text-shadow`), which contrast.test.ts holds it to. Surfaces
+  set their own text-shadow back to none.
+*/
+.esc-app {
+  text-shadow: var(--esc-stage-text-shadow);
+}
+
+/*
+  Browsers reset text-shadow on form controls, so the links and the
+  switch on the stage (buttons that aren't surfaces) take the outline back.
+*/
+.esc-app :is(button, a):not(.lycra) {
+  text-shadow: inherit;
+}
+
+/* The page title: chrome, outside the surface, in the display face. */
+.esc-title {
+  margin: 0;
+  font-family: var(--esc-font-display);
+  font-size: var(--esc-text-title);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: var(--esc-title-tracking);
+  color: var(--esc-title);
+}
+
+.esc-subtitle {
+  margin: var(--esc-space-2) 0 0;
+  font-size: var(--esc-text-body);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--esc-ink-muted);
+}
+
+/*
+  A hint, status or error between surfaces. Medium weight, so its strokes
+  are wider than a sequin and hold up over Sparkle's stage.
+*/
+.esc-note {
+  margin: var(--esc-space-2) 0 0;
+  font-size: var(--esc-text-sub);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--esc-ink-muted);
+}
+
+/*
+  A section heading: the level between the page title and the surfaces.
+  Bold, full ink and left-aligned with the panes, so it reads as the start
+  of a group and never as a note. It sits close to the content it heads
+  (the page's gap less a step) and a full gap further from the section
+  before, so the eye groups it with what follows.
+*/
+.esc-section {
+  margin: var(--esc-space-4) 0 calc(var(--esc-space-2) - var(--esc-space-4));
+  padding-inline: var(--esc-space-1);
+  font-family: var(--esc-font-body);
+  font-size: var(--esc-text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+  color: var(--esc-ink);
+}
+
+/* A note that opens a section lines up under its heading. */
+.esc-section + .esc-note {
+  margin-top: 0;
+  padding-inline: var(--esc-space-1);
+  text-align: left;
+}
+
+/*
+  A section heading that is the content itself (a quiz question), outside
+  the surface: full ink, the heading size, centred.
+*/
+.esc-heading {
+  margin: 0;
+  font-family: var(--esc-font-body);
+  font-size: var(--esc-text-heading);
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--esc-ink);
+}
+
+/*
+  One question per screen (party setup): the question set large in the display
+  font, with sub-questions a size down. Focus lands on it when the step
+  changes, for screen readers; it is not a control, so it shows no ring.
+*/
+.esc-question {
+  font-family: var(--esc-font-display);
+  font-size: var(--esc-text-title);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.esc-question:focus {
+  outline: none;
+}
+
+.esc-question-sub {
+  font-size: var(--esc-text-heading);
+}
+
+/* A screen's one hero number (your score), in the display face. */
+.esc-hero-number {
+  display: block;
+  font-family: var(--esc-font-display);
+  font-size: var(--esc-text-display);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+/* The name a reel has landed on: display font, heading size, centred. */
+.esc-pick {
+  font-family: var(--esc-font-display);
+  font-size: var(--esc-text-heading);
+  text-align: center;
+}
+
+/* The quiet underlined link for "back" and secondary moves. */
+.esc-link {
+  font-family: var(--esc-font-body);
+  font-size: var(--esc-text-body);
+  min-height: 44px;
+  background: none;
+  border: none;
+  padding: var(--esc-space-1) var(--esc-space-2);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  color: var(--esc-link);
+}
+
+/* One focus ring everywhere, in the theme's focus colour. */
+/*
+  Focus: a pale pink ring with a dark ring either side of it, so it holds
+  3:1 wherever a spot of light lands. A plain element draws the dark rings
+  with its box-shadow; a surface keeps its own shadow and draws the outer
+  dark ring with ::after.
+*/
+.esc-app :focus-visible {
+  outline: 2px solid var(--esc-focus);
+  outline-offset: 3px;
+}
+
+.esc-app :focus-visible:not(.lycra):not(.lycra-field) {
+  box-shadow: 0 0 0 7px var(--esc-halo);
+}
+
+.esc-app .lycra:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 2px solid var(--esc-halo);
+  border-radius: calc(var(--esc-radius-control) + 7px);
+  pointer-events: none;
+}
+
+/*
+  Windows High Contrast / forced colours drops every box-shadow, and a
+  surface draws its edges with nothing else. Give controls and fields a
+  real border so they stay findable.
+*/
+@media (forced-colors: active) {
+  .esc-app .lycra,
+  .esc-app .lycra-field,
+  .esc-app .lycra-well {
+    border: 1px solid CanvasText;
+  }
+
+  .esc-app .lycra {
+    border-color: ButtonText;
+  }
+
+  .esc-app .lycra.is-chosen,
+  .esc-app .lycra.is-selected {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .esc-stage {
+    display: none !important;
+  }
+}
+
+/*
+  Someone who asked for more contrast gets a visible edge on every control
+  and field (3:1 or better against the background), in both themes. This is
+  the one place a surface carries a line.
+*/
+@media (prefers-contrast: more) {
+  .esc-app .lycra,
+  .esc-app .lycra-field {
+    /* In the control's own ink: dark on white and blush, white on a tile. */
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
+  }
+
+  .esc-app .lycra:focus-visible,
+  .esc-app .lycra-field:focus-visible {
+    outline: 2px solid var(--esc-focus);
+    outline-offset: 3px;
+  }
+
+  .esc-note,
+  .esc-subtitle {
+    color: var(--esc-ink);
+  }
+}
+
+/* The theme switch in the app bar: a labelled pill switch. */
+.esc-theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esc-space-2);
+  min-height: 44px;
+  padding: 0 var(--esc-space-1);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--esc-font-body);
+  font-size: var(--esc-text-sub);
+  font-weight: 600;
+  color: var(--esc-ink);
+}
+
+.esc-theme-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--esc-primary);
+  box-shadow: var(--esc-switch-ring);
+}
+
+.esc-theme-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 10px;
+  line-height: 1;
+  color: transparent;
+  text-shadow: none;
+  background: var(--esc-button);
+  box-shadow: none;
+  transition: transform var(--esc-press);
+}
+
+.esc-theme-switch[aria-checked="true"] .esc-theme-switch-track {
+  background: var(--esc-switch-on);
+}
+
+.esc-theme-switch[aria-checked="true"] .esc-theme-switch-thumb {
+  transform: translateX(18px);
+  color: var(--esc-on-switch);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esc-theme-switch-thumb {
+    transition: none;
+  }
+}
+
+/* Said to screen readers only. */
+.esc-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

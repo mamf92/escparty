@@ -16,7 +16,6 @@ const question = (page: Page) => page.getByRole("heading", { level: 2 });
 
 const answer = async (page: Page) => {
     await answerOptions(page).first().click();
-    await page.getByRole("button", { name: "Submit Answer" }).click();
 };
 
 test("host and a throttled guest see the same questions through a break", async ({ browser }) => {
@@ -37,22 +36,26 @@ test("host and a throttled guest see the same questions through a break", async 
 
     // The host makes a room and picks Nul Points, with a break after question 4.
     await host.goto("/#/multiplayer");
-    await host.getByText("Create game").click();
-    await host.getByText("Host & Play").click();
+    await host.getByRole("button", { name: /^Host a game/ }).click();
+    await host.getByRole("button", { name: /^Host and play/ }).click();
     await expect(host.getByRole("heading", { name: "The green room" })).toBeVisible();
-    const code = (await host.locator("strong").first().textContent())!.trim();
+    const code = await host.evaluate(() => localStorage.getItem("gameCode"));
     expect(code).toMatch(/^[A-Z]{4}$/);
-    await host.getByRole("button", { name: "Nul Points" }).click();
+    await host.getByRole("radio", { name: /Nul Points/ }).click();
 
     // The guest joins with the code and says they're ready.
     await guest.goto("/#/multiplayer");
-    await guest.getByText("Join game").click();
-    await guest.getByPlaceholder("code").fill(code);
-    await guest.getByRole("button", { name: "Join Game" }).click();
+    await guest.getByRole("button", { name: /^Join a game/ }).click();
+    await guest.getByLabel("Game code").fill(code!);
+    await guest.getByRole("button", { name: "Join the game" }).click();
     await expect(guest.getByRole("heading", { name: "The green room" })).toBeVisible();
     await guest.getByRole("button", { name: "I'm ready" }).click();
 
     await host.getByRole("button", { name: "Start the show" }).click();
+    // The green room has headings of its own: read the question only once
+    // the host has left it for the quiz.
+    await expect(host.getByRole("heading", { name: "The green room" })).toBeHidden();
+    await expect(guest.getByRole("heading", { name: "The green room" })).toBeHidden({ timeout: 30_000 });
 
     // Questions 1 to 4, the same on both phones.
     for (let index = 0; index < 4; index++) {
@@ -65,15 +68,15 @@ test("host and a throttled guest see the same questions through a break", async 
     }
 
     // Both reach the break; only the host can continue.
-    await expect(host.getByText("Mid-Quiz Scoreboard")).toBeVisible({ timeout: 30_000 });
-    await expect(guest.getByText("Mid-Quiz Scoreboard")).toBeVisible({ timeout: 30_000 });
-    await expect(guest.getByText("Waiting for the host to continue...")).toBeVisible();
-    await host.getByRole("button", { name: "Continue Quiz" }).click();
+    await expect(host.getByRole("heading", { name: "Scoreboard break" })).toBeVisible({ timeout: 30_000 });
+    await expect(guest.getByRole("heading", { name: "Scoreboard break" })).toBeVisible({ timeout: 30_000 });
+    await expect(guest.getByText("Waiting for the host to continue…")).toBeVisible();
+    await host.getByRole("button", { name: "Continue the quiz" }).click();
 
-    // Both come back on question 5, and move on to question 6 together. (The
-    // break's title is an h2 too, so wait until it's gone before reading.)
-    await expect(host.getByText("Mid-Quiz Scoreboard")).toBeHidden({ timeout: 30_000 });
-    await expect(host.getByRole("button", { name: "Submit Answer" })).toBeVisible();
+    // Both come back on question 5, and move on to question 6 together. (Wait
+    // until the break is gone, so the question read is the quiz's.)
+    await expect(host.getByRole("heading", { name: "Scoreboard break" })).toBeHidden({ timeout: 30_000 });
+    await expect(host.getByRole("timer")).toBeVisible();
     await expect(question(guest)).toHaveText((await question(host).textContent())!);
     const fifth = await question(host).textContent();
     await Promise.all([answer(host), answer(guest)]);
