@@ -3,6 +3,10 @@ import {
     lastPartyCode,
     mergeBallots,
     readPartyIdentity,
+    readPendingJoin,
+    savePendingJoin,
+    clearPendingJoin,
+    clearPartyIdentity,
     readStoredBallot,
     savePartyIdentity,
     storeBallot,
@@ -36,6 +40,28 @@ describe("identity", () => {
         expect(lastPartyCode()).toBeNull();
     });
 
+    it("is forgotten with its ballot copy, its pending join and the last-party pointer", () => {
+        savePartyIdentity("ABBA", me);
+        storeBallot("ABBA", { ratings: {}, bonuses: {} });
+        savePendingJoin("ABBA", { guestId: "g1", name: "Jedward" });
+        savePartyIdentity("LORD", me);
+        clearPartyIdentity("ABBA");
+        expect(readPartyIdentity("ABBA")).toBeNull();
+        expect(readStoredBallot("ABBA")).toBeNull();
+        expect(readPendingJoin("ABBA")).toBeNull();
+        // The pointer was at LORD, the later one, and stays.
+        expect(lastPartyCode()).toBe("LORD");
+        clearPartyIdentity("LORD");
+        expect(lastPartyCode()).toBeNull();
+    });
+
+    it("forgets without failing when storage throws", () => {
+        vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+            throw new Error("blocked");
+        });
+        expect(() => clearPartyIdentity("ABBA")).not.toThrow();
+    });
+
     it("survives storage that throws", () => {
         vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
             throw new Error("full");
@@ -63,5 +89,19 @@ describe("the stored ballot", () => {
             bonuses: { se: [], no: ["pyro"] },
         });
         expect(mergeBallots(null, null)).toEqual({ ratings: {}, bonuses: {} });
+    });
+});
+
+describe("pending join", () => {
+    it("keeps an unconfirmed join per party until it's cleared", () => {
+        localStorage.clear();
+        expect(readPendingJoin("ABBA")).toBeNull();
+        savePendingJoin("ABBA", { guestId: "g1", name: "Loreen" });
+        expect(readPendingJoin("ABBA")).toEqual({ guestId: "g1", name: "Loreen" });
+        expect(readPendingJoin("LORD")).toBeNull();
+        clearPendingJoin("ABBA");
+        expect(readPendingJoin("ABBA")).toBeNull();
+        localStorage.setItem("escparty.party.ABBA.joining", JSON.stringify({ guestId: "", name: "Loreen" }));
+        expect(readPendingJoin("ABBA")).toBeNull();
     });
 });

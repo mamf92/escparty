@@ -10,8 +10,8 @@ React 19 + Vite + TypeScript, styled-components for styling, react-router
 Pages deploy that every existing link now depends on).
 Backend is Firebase Firestore via the client SDK: state syncs through
 `onSnapshot` listeners, there are no WebSockets, and the only Firestore
-transactions are `updatePlayerScore`, `advanceQuestion` and
-`resumeAfterMidQuiz` — everything else is a plain read/write (see
+transactions are `updatePlayerScore`, `advanceQuestion`,
+`resumeAfterMidQuiz` and `joinRoomWithFreeName` — everything else is a plain read/write (see
 `docs/agent/firestore-data-model.md`).
 
 ## Commands
@@ -39,16 +39,16 @@ red run doesn't yet block merge (branch protection, #49). See
 
 `src/pages/` holds most screens; `src/components/` has `MobileFrame.tsx`
 (the phone-frame chrome), `CalmPage.tsx` (chrome for Calm screens) and
-`Quiz.tsx` (~890 lines — the biggest single file in the app, despite the
+`Quiz.tsx` (~700 lines — the biggest single file in the app, despite the
 folder name most "components" are pages). `src/data/` holds the question
 bank and premade quizzes; `quizModel.ts` and `quizCatalog.ts` in
 `src/utils/` are the quiz data model and what a quiz key names, and
 `customQuizzes.ts` saves custom quizzes to Firestore's `quizzes`
 collection. The scoreboard party (`/party`, rating Burgas 2027 with the
 room) is its own set of `party*` files and Firestore `parties`/`contests`:
-`docs/agent/scoreboard-party.md`. `src/fabric-ui/` is a self-contained WebGL rendering module for
-the Sparkle theme, lazy-loaded behind its own route. `src/store/` has one
-file, `useGameStore.ts`, which is dead code (see Landmines). `src/utils/`
+`docs/agent/scoreboard-party.md`; a party night (`/n/CODE`, one code for the
+whole evening) is `night*` files and `nights`: `docs/agent/party-night.md`. `src/fabric-ui/` is a self-contained WebGL rendering module for
+the Sparkle theme, lazy-loaded behind its own route. `src/utils/`
 has `roomsFirestore.ts` (the Firestore API), `QuizDataProvider.ts` (quiz
 question loading), `quizScoring.ts` (the answer-scoring math, extracted from
 `Quiz.tsx` so it can be tested directly), `quizTiming.ts` (multiplayer
@@ -58,22 +58,32 @@ game), and `pathUtils.ts`
 (base-path/env helpers). `src/hooks/` holds shared React hooks. Full layout:
 `docs/agent/architecture.md`.
 
-## Design themes
+## Design system
 
-Two design languages. Inside the `src/fabric-ui/` demo they render from the
-same `OverlayItem[]` content model so they never disagree on *what* they
-show, only *how* — see `docs/agent/theming.md` for how that scopes to live
-pages, which today adopt Calm's CSS directly rather than going through
-`OverlayItem`:
+One design language, two themes, rules in `docs/design/design-system.md`
+(read it before building or restyling any screen) and code in
+`src/design/` (tokens, the theme switch, the `Stage`, `Ground`/`Pane`/`Control`/`Row`/`Field`).
+Every screen renders through `CalmPage` on those primitives and never
+writes its own colours, fonts or buttons (epic #166 moved them all over);
+styled-components is for layout only. `src/test/designGuard.test.ts` fails
+`npm test` on a hex or `rgb()`/`hsl()` colour or `theme.colors` outside
+`src/design/` (and the `/fabric-ui` demo, which keeps its own palette).
 
-- **Calm** — dark violet CSS surface, no motion beyond a press, the default
-  and accessible landing experience. Skill: `.claude/skills/escparty-calm/`.
-- **Sparkle** — glittering WebGL sequin membrane with device/pointer
-  parallax, opt-in only, never the landing state. Skill:
-  `.claude/skills/escparty-sparkle/`.
+The language is "Bobby Socks": a dark pink stage under a disco ball,
+where a white card is a form, a white button an action, a dark tile a
+choice or information, hot pink what is chosen, and one black button the
+screen's next step (`elevation="high"`).
 
-One paragraph bridging the two, without repeating the skills' content:
-`docs/agent/theming.md`.
+- **Calm** — the accessible default and landing state: a still ball in
+  muted pinks, no motion beyond a press.
+- **Sparkle** — opt-in via the **Sparkle mode** switch: the same screens
+  on pink sequins under a turning ball, animated only when the system
+  allows motion. Only the stage (`src/design/Stage.tsx`) differs.
+
+The `escparty-calm`/`escparty-sparkle` skills describe the older lycra
+surface kept for the `/fabric-ui` demo only.
+
+How the switch works and how the two relate: `docs/agent/theming.md`.
 
 ## Do not change without explicit instruction
 
@@ -92,20 +102,22 @@ rules, ask before making it rather than guessing.
 
 ## Known landmines
 
-- `useGameStore.ts` (Zustand) is **not imported anywhere** outside itself —
-  it's dead code. Session state is instead duplicated ad hoc via
-  `localStorage`/`sessionStorage`/router `location.state` across
-  `MultiplayerLobby.tsx`, `Lobby.tsx`, `Quiz.tsx`, `MidQuizScoreboard.tsx`,
-  `HostObserverView.tsx`, and `QuizResults.tsx`. Don't assume the store is
-  wired in; don't add to it without a migration plan.
+- There is no global store (the unused Zustand one was removed, #251).
+  The party and the party night keep their session state in their helpers
+  (`partySession.ts`, `nightSession.ts`), but the quiz's is still
+  duplicated ad hoc across pages in raw `localStorage`/`sessionStorage`
+  keys and router `location.state`; which page reads and writes what is
+  "State plumbing, summarized" in `docs/agent/multiplayer-sync.md`. Don't
+  add another raw key, and don't add a store without a migration plan
+  that also removes the storage it would duplicate.
 - In multiplayer, `Room.phase`/`currentQuestionIndex`/`phaseStartedAt` are
   **the** source of truth for which question is showing (#62). Don't
   reintroduce a locally incremented index or a local countdown there, or a
   timed signal like the old `continueReady` flag (#63): clients react to the
   room's state, which a slow client can't miss.
 - Writes several clients make at once must not be a plain read-modify-write.
-  `updatePlayerScore`, `advanceQuestion` and `resumeAfterMidQuiz` are
-  transactions and `markPlayerAtMidQuiz` is an `arrayUnion` — all players
+  `updatePlayerScore`, `advanceQuestion`, `resumeAfterMidQuiz` and
+  `joinRoomWithFreeName` are transactions and `markPlayerAtMidQuiz` is an `arrayUnion` — all players
   reach the mid-quiz break on the same snapshot (#62), and the old
   read-modify-write there dropped player IDs. Don't revert any of them to a
   `getDoc`/`updateDoc` pair.
@@ -128,11 +140,14 @@ end-to-end should use the `steward` skill
   `onSnapshot` and not WebSockets (0001).
 - `docs/agent/multiplayer-sync.md` — how room create/join/start/progress/
   results actually flows today.
-- `docs/agent/theming.md` — how Calm and Sparkle relate; pointers to both
+- `docs/design/design-system.md` — the design system's rules and PR checklist.
+- `docs/agent/theming.md` — how Calm and Sparkle relate and switch; pointers to both
   skills.
 - `docs/agent/scoreboard-party.md` — the scoreboard party: screens, the
   fictive 2027 lineups and how to enter the real ones, scoring, awards,
   privacy, data and retention.
+- `docs/agent/party-night.md` — the party night: one code for the evening,
+  its screens, the device's identity, joining, leaving and moving.
 - `docs/agent/testing.md` — how to run and write tests, and what isn't
   covered yet.
 

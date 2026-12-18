@@ -54,9 +54,8 @@ Shared harness code lives in `src/test/`:
 ## Rendering a component
 
 Every screen in this app is mounted under two providers in `App.tsx`:
-styled-components' `ThemeProvider` and the router. A component that reads
-`theme.colors.*` in a styled block, or calls `useNavigate`, throws without
-them — so render through the helper rather than RTL's `render` directly:
+the design system's `DesignThemeProvider` and the router. A component that
+calls `useDesignTheme` or `useNavigate` throws without them — so render through the helper rather than RTL's `render` directly:
 
 ```tsx
 import { renderWithProviders, screen } from "../test/test-utils";
@@ -157,8 +156,8 @@ open at the time of writing:
   `src/utils/multiplayerSession.ts` (#63); `src/hooks/useResumeRoom.ts` has hook tests (#63), without a
   floor. Every page, component and hook now has a test file except the
   ones listed in `UNTESTED` in `src/test/testFiles.test.ts`
-  (the WebGL components in `src/fabric-ui/` and its `leva` debug-panel hook,
-  plus the dead `useGameStore`), which is #59; a test file doesn't mean
+  (the WebGL components in `src/fabric-ui/` and its `leva` debug-panel hook),
+  which is #59; a test file doesn't mean
   every flow in it is covered.
 - **`Quiz.tsx` is mostly covered where it was extracted.** The scoring
   formula moved to `src/utils/quizScoring.ts` and the multiplayer timing to
@@ -178,10 +177,17 @@ open at the time of writing:
 - **New pages, components and hooks need a test file.**
   `src/test/testFiles.test.ts` fails `npm test` when a module under
   `src/pages`, `src/components` or `src/hooks`, or a component (`.tsx`)
-  or hook (`use*.ts`) under `src/fabric-ui` or `src/store`, has no sibling
+  or hook (`use*.ts`) under `src/design` or `src/fabric-ui`, has no sibling
   `*.test.ts(x)`/`*.spec.ts(x)`, except the pre-existing debt it lists (#140, #59). The
   steward treats missing tests as blocking (#58).
-- **Pre-existing debt.** `Quiz.tsx` (~880 lines, the multiplayer branching
+- **Colours come from tokens.** `src/test/designGuard.test.ts` fails
+  `npm test` on a hex or `rgb()`/`hsl()` colour, `theme.colors`, or an
+  import of the demo's `palette.ts`, in the code (not the comments) of any
+  `.ts`, `.tsx` or `.css` file under `src/`, outside `src/design/` and the
+  `/fabric-ui` demo (#179). It tells an issue reference from an all-digit
+  colour by its parentheses, so write "(#179)", not a bare "#179". Add a token in `src/design/tokens.css` instead; its allow
+  list is for a literal that genuinely can't move, with the reason.
+- **Pre-existing debt.** `Quiz.tsx` (~700 lines, the multiplayer branching
   logic) and `src/fabric-ui/` are the obvious first targets — tracked as #59.
 
 Treat a PR checklist item about tests honestly: say what is and isn't
@@ -207,9 +213,15 @@ minute or two; there is one worker and no retries (a flaky spec is a bug).
 - `party.spec.ts` — a scoreboard party: a host and two guests rate four
   acts of a semi, the host ticks a qualifier and opens the awards, and the
   guests see the Jedward Twins go to the two who rated alike (#91).
-- `theme.spec.ts` — every scoreboard party screen measured and judged by
-  the Calm skill's `tools/check.py` (#90; needs `python3`, which CI's
-  runner has). See "Checking a live page" in `theming.md`.
+- `night.spec.ts` — a party night: a host starts one, a guest joins by typing
+  its code and another by its link, both show in "Who's here" and on the TV,
+  one leaves and comes back with the code (#233).
+- `theme.spec.ts` — every scoreboard party screen and each migrated screen
+  (Home, #169; the scoreboard break and the host's view, #173; single-player
+  entry, #170; the solo scoreboard, #174; multiplayer create and join,
+  #172) measured against the design system's surface rules (#90), and the
+  Sparkle mode switch. See
+  "Checking a live page" in `theming.md`.
 
 On a failure CI uploads the HTML report and traces as the `playwright-report`
 artifact.

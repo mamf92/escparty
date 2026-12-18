@@ -1,0 +1,674 @@
+/*
+  The surface: every shape on a screen, in both themes
+  (docs/design/design-system.md, "Components").
+
+  Four materials on one dark pink stage:
+
+    card     a white card, for anything with a field (a form)
+    button   a white button on the stage: an action
+    tile     a dark tile on the stage: a choice, or a row of information
+    primary  the black button: the screen's next step
+
+  and one accent: a chosen tile or button turns hot pink, set in white.
+  Inside a card the same roles are made of blush, with Pearl's soft
+  raised-and-pressed depth. Nothing has a border.
+
+  The class names are the ones the screens already use (calm-ground,
+  lycra-pane, lycra, lycra-field ...); `Ground`, `Pane`, `Control`, `Row`
+  and `Field` in Surface.tsx write them for you.
+
+  Text colour is a token scope: each light surface (a card, a white button,
+  a proud row) sets `--esc-ink` and friends to the dark card ink, each dark
+  one (a tile, the black button, a chosen pink one) to white, and every
+  rule below reads `--esc-ink`. A note or a sub line inside any of them is
+  right without knowing where it is.
+
+  Everything is scoped to `.esc-app` (the phone frame and the big screen).
+  The /fabric-ui demo loads its own vendored lycra-surface.css and calm.css
+  for the same class names, so every property those set is set again here,
+  which keeps the app right after someone has visited the demo.
+*/
+
+/* Ground is layout only: the stage shows through. */
+.esc-app .calm-ground {
+  position: relative;
+  width: 100%;
+  padding: var(--esc-space-2) 0;
+  border-radius: 0;
+  background: none;
+}
+
+.esc-app .calm-ground + .calm-ground {
+  margin-top: var(--esc-space-4);
+}
+
+/* Two panes in one section (a split row over a stack) keep a pane's gap. */
+.esc-app .calm-ground > .lycra-pane + .lycra-pane {
+  margin-top: var(--esc-space-3);
+}
+
+/* A pane is a stack on the stage, unless it is a card (below). */
+.esc-app .lycra-pane {
+  position: relative;
+  isolation: auto;
+  display: grid;
+  /* The gap, named so a field's label and note can be pulled up past it. */
+  --esc-pane-gap: var(--esc-space-3);
+  gap: var(--esc-pane-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--esc-ink);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/*
+  The card: white, lifted off the stage. Any pane holding a field is one
+  (a form), and `<Pane className="is-card">` makes one on purpose. It
+  carries the card ink.
+*/
+/* One :is() list, so a browser without :has() still gets .is-card. */
+.esc-app .lycra-pane:is(.is-card, :has(.lycra-field)) {
+  --esc-ink: var(--esc-card-ink);
+  --esc-ink-muted: var(--esc-card-ink-muted);
+  --esc-link: var(--esc-card-label);
+  --esc-focus: var(--esc-card-focus);
+  --esc-correct: var(--esc-card-correct);
+  --esc-wrong: var(--esc-card-wrong);
+  --esc-label: var(--esc-card-label);
+  /*
+    Field groups sit 24px apart and a label 8px above its field (the label
+    rules below), so each label reads with its own field, not the one above.
+  */
+  --esc-pane-gap: var(--esc-space-6);
+  padding: var(--esc-space-6);
+  border-radius: var(--esc-radius-card);
+  color: var(--esc-ink);
+  text-shadow: none;
+  background: var(--esc-card);
+  box-shadow: var(--esc-card-lift);
+}
+
+/* Buttons in a row of buttons on a card stay a button's gap apart. */
+.esc-app .lycra-pane:is(.is-card, :has(.lycra-field)) > .lycra + .lycra {
+  margin-top: calc(var(--esc-space-3) - var(--esc-pane-gap));
+}
+
+/* The button: white on the stage, an action. */
+.esc-app .lycra {
+  --esc-ink: var(--esc-on-button);
+  --esc-ink-muted: var(--esc-card-ink-muted);
+  --esc-correct: var(--esc-card-correct);
+  --esc-wrong: var(--esc-card-wrong);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esc-space-2);
+  box-sizing: border-box;
+  min-height: var(--esc-target-min);
+  padding: var(--esc-space-3) var(--esc-space-5);
+  cursor: pointer;
+  text-decoration: none;
+  text-shadow: none;
+  font-family: var(--esc-font-body);
+  font-size: var(--esc-text-control);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--esc-ink);
+  border: 0;
+  border-radius: var(--esc-radius-control);
+  background: var(--esc-button);
+  box-shadow: var(--esc-button-lift);
+  transform: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition:
+    box-shadow var(--esc-press),
+    background-color var(--esc-press),
+    color var(--esc-press);
+}
+
+.esc-app .lycra:hover:where(:not(:disabled)) {
+  background: var(--esc-button-hover);
+}
+
+.esc-app .lycra:active:where(:not(:disabled)) {
+  box-shadow: var(--esc-button-press);
+}
+
+/*
+  The tile: a choice (a toggle, a radio, a tab, an option) or a row of
+  information, a dark tile on the stage, set in white.
+*/
+.esc-app .lycra:is([aria-pressed], [role="radio"], [role="tab"], [role="option"], [role="checkbox"], [role="switch"], .esc-choice-card, .is-static) {
+  --esc-ink: var(--esc-stage-ink);
+  --esc-ink-muted: var(--esc-stage-ink-muted);
+  --esc-correct: var(--esc-stage-correct);
+  --esc-wrong: var(--esc-stage-wrong);
+  --esc-label: var(--esc-ink-muted);
+  font-weight: 500;
+  background: var(--esc-tile);
+  box-shadow: var(--esc-tile-edge);
+}
+
+.esc-app .lycra:is([aria-pressed], [role="radio"], [role="tab"], [role="option"], [role="checkbox"], [role="switch"], .esc-choice-card):hover:where(:not(:disabled)) {
+  background: var(--esc-tile-hover);
+}
+
+.esc-app .lycra:is([aria-pressed], [role="radio"], [role="tab"], [role="option"], [role="checkbox"], [role="switch"], .esc-choice-card):active:where(:not(:disabled)) {
+  box-shadow: var(--esc-tile-press);
+}
+
+/* Information, not a control: no pointer, no hover, no press. */
+.esc-app .lycra.is-static,
+.esc-app .lycra.is-static:hover,
+.esc-app .lycra.is-static:active {
+  cursor: default;
+  background: var(--esc-tile);
+  box-shadow: var(--esc-tile-edge);
+}
+
+/*
+  Chosen: hot pink, set in white, pressed in. The one accent, so a choice
+  never rests on colour or shadow alone (it is also aria-pressed,
+  aria-checked or aria-selected). Checks and crosses on it are white: the
+  glyph tells them apart.
+*/
+.esc-app .lycra.is-chosen,
+.esc-app .lycra.is-chosen:hover,
+.esc-app .lycra.is-chosen:active,
+.esc-app .lycra.is-selected,
+.esc-app .lycra.is-selected:hover,
+.esc-app .lycra.is-selected:active,
+.esc-app .lycra.is-static.is-chosen,
+.esc-app .lycra.is-static.is-chosen:hover,
+.esc-app .lycra.is-static.is-chosen:active {
+  --esc-ink: var(--esc-on-accent);
+  --esc-ink-muted: var(--esc-on-accent-muted);
+  --esc-correct: var(--esc-on-accent);
+  --esc-wrong: var(--esc-on-accent);
+  --esc-label: var(--esc-on-accent-muted);
+  transform: none;
+  color: var(--esc-ink);
+  background: var(--esc-accent);
+  box-shadow: var(--esc-accent-press);
+}
+
+/* Neighbours stay put. */
+.esc-app .lycra:active + .lycra,
+.esc-app .lycra:has(+ .lycra:active) {
+  transform: none;
+}
+
+/*
+  The screen's next step: the black button. It still answers a point and
+  a press; a chosen control stays pink instead (Surface.tsx never marks a
+  chosen control high).
+*/
+.esc-app .lycra.is-high:not(.is-static) {
+  --esc-ink: var(--esc-on-primary);
+  --esc-ink-muted: var(--esc-stage-ink-muted);
+  --esc-correct: var(--esc-stage-correct);
+  --esc-wrong: var(--esc-stage-wrong);
+  --esc-label: var(--esc-stage-ink-muted);
+  font-family: var(--esc-font-display);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: var(--esc-ink);
+  background: var(--esc-primary);
+  box-shadow: var(--esc-primary-lift);
+}
+
+.esc-app .lycra.is-high:not(.is-static):not(:disabled):not([aria-disabled="true"]):hover {
+  background: var(--esc-primary-hover);
+}
+
+.esc-app .lycra.is-high:not(.is-static):not(:disabled):not([aria-disabled="true"]):active {
+  box-shadow: var(--esc-primary-press);
+}
+
+/*
+  The proud row (first place, your own row, the right answer): white,
+  standing out of the dark tiles around it.
+*/
+.esc-app .lycra.is-static.is-high,
+.esc-app .lycra.is-static.is-high:hover,
+.esc-app .lycra.is-static.is-high:active,
+.esc-app .lycra.is-marked.is-high:disabled {
+  --esc-ink: var(--esc-card-ink);
+  --esc-ink-muted: var(--esc-card-ink-muted);
+  --esc-correct: var(--esc-card-correct);
+  --esc-wrong: var(--esc-card-wrong);
+  font-family: var(--esc-font-body);
+  font-weight: 700;
+  letter-spacing: normal;
+  color: var(--esc-ink);
+  background: var(--esc-button);
+  box-shadow: var(--esc-tile-chosen-lift);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The bottom of a ladder sits darker, pressed into the stage. */
+.esc-app .lycra.is-low,
+.esc-app .lycra.is-static.is-low,
+.esc-app .lycra.is-static.is-low:hover,
+.esc-app .lycra.is-static.is-low:active,
+.esc-app .lycra.is-marked.is-low:disabled {
+  background: var(--esc-tile-sunk);
+  box-shadow: var(--esc-tile-press);
+}
+
+/*
+  Inside a card the same roles are blush, with Pearl's soft depth: raised
+  at rest, pressed in when pressed. Chosen stays pink and the next step
+  stays black.
+*/
+.esc-app :is(.lycra-pane.is-card, .lycra-pane:has(.lycra-field)) .lycra:not(.is-chosen):not(.is-selected):not(.is-high) {
+  --esc-ink: var(--esc-card-ink);
+  --esc-ink-muted: var(--esc-card-ink-muted);
+  --esc-correct: var(--esc-card-correct);
+  --esc-wrong: var(--esc-card-wrong);
+  color: var(--esc-ink);
+  background: var(--esc-blush);
+  box-shadow: var(--esc-raise-sm);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.esc-app :is(.lycra-pane.is-card, .lycra-pane:has(.lycra-field)) .lycra:not(.is-chosen):not(.is-selected):not(.is-high):not(.is-static):not(:disabled):not([aria-disabled="true"]):hover {
+  background: var(--esc-blush-hover);
+}
+
+.esc-app :is(.lycra-pane.is-card, .lycra-pane:has(.lycra-field)) .lycra:not(.is-chosen):not(.is-selected):not(.is-high):not(.is-static):not(:disabled):not([aria-disabled="true"]):active {
+  box-shadow: var(--esc-inset);
+}
+
+/* Sunk in a card (the bottom of a ladder, a wrong pick): blush, pressed in. */
+.esc-app :is(.lycra-pane.is-card, .lycra-pane:has(.lycra-field)) .lycra.is-low:not(.is-chosen):not(.is-selected):not(.is-high) {
+  background: var(--esc-blush);
+  box-shadow: var(--esc-inset);
+}
+
+.esc-app :is(.lycra-pane.is-card, .lycra-pane:has(.lycra-field)) .lycra.is-static.is-high {
+  --esc-ink: var(--esc-on-primary);
+  --esc-ink-muted: var(--esc-stage-ink-muted);
+  --esc-correct: var(--esc-stage-correct);
+  --esc-wrong: var(--esc-stage-wrong);
+  --esc-label: var(--esc-stage-ink-muted);
+  background: var(--esc-primary);
+  box-shadow: var(--esc-primary-lift);
+}
+
+/*
+  Unavailable: a solid, quiet face with muted text, never see-through, so
+  it reads the same over Sparkle's sequins. A settled answer (is-marked)
+  is not unavailable, see below.
+*/
+.esc-app .lycra:disabled:not(.is-chosen):not(.is-selected):not(.is-marked),
+.esc-app .lycra[aria-disabled="true"]:not(.is-chosen):not(.is-selected):not(.is-marked) {
+  --esc-ink: var(--esc-on-disabled);
+  --esc-ink-muted: var(--esc-on-disabled);
+  cursor: not-allowed;
+  transform: none;
+  color: var(--esc-ink);
+  background: var(--esc-disabled);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* On a card, unavailable is a flat blush face with faded ink. */
+.esc-app :is(.lycra-pane.is-card, .lycra-pane:has(.lycra-field)) .lycra:is(:disabled, [aria-disabled="true"]):not(.is-chosen):not(.is-selected):not(.is-marked) {
+  --esc-ink: var(--esc-card-ink-muted);
+  color: var(--esc-ink);
+  background: var(--esc-blush);
+  box-shadow: none;
+  opacity: 0.6;
+}
+
+/* A chosen control that is busy or locked stays pink, only dimmed. */
+.esc-app .lycra.is-chosen:disabled,
+.esc-app .lycra.is-chosen[aria-disabled="true"] {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+/* A full-width row: a title with its detail under it, read left to right. */
+.esc-app .lycra.is-block {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esc-space-1);
+  text-align: left;
+}
+
+/* A settled answer is the most important thing on screen, not a dimmed one. */
+.esc-app .lycra.is-marked:disabled,
+.esc-app .lycra.is-marked[aria-disabled="true"] {
+  opacity: 1;
+  cursor: default;
+}
+
+/* Fields are blush wells pressed into the card. */
+.esc-app .lycra-field,
+.esc-app .lycra-well {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--esc-target-min);
+  padding: var(--esc-space-3) var(--esc-space-4);
+  font-family: var(--esc-font-body);
+  font-size: var(--esc-text-control);
+  font-weight: 500;
+  color: var(--esc-card-ink);
+  text-shadow: none;
+  border: 0;
+  border-radius: var(--esc-radius-field);
+  background: var(--esc-blush);
+  box-shadow: var(--esc-well);
+}
+
+.esc-app .lycra-field::placeholder {
+  color: var(--esc-card-ink-muted);
+  opacity: 1;
+}
+
+.esc-app .lycra-field:focus-visible {
+  outline: 2px solid var(--esc-card-focus);
+  outline-offset: 3px;
+  box-shadow: var(--esc-well);
+}
+
+.esc-app textarea.lycra-field {
+  resize: vertical;
+  min-height: 5rem;
+  line-height: 1.4;
+}
+
+.esc-app select.lycra-field {
+  appearance: none;
+  padding-right: calc(var(--esc-space-4) * 2 + 12px);
+  background-image: linear-gradient(45deg, transparent 50%, var(--esc-card-ink) 50%), linear-gradient(135deg, var(--esc-card-ink) 50%, transparent 50%);
+  background-position: calc(100% - var(--esc-space-4) - 6px) 52%, calc(100% - var(--esc-space-4)) 52%;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
+
+/* Detail text: the second type size, muted. */
+.esc-app .calm-sub {
+  font-size: var(--esc-text-sub);
+  font-weight: 400;
+  color: var(--esc-ink-muted);
+  opacity: 1;
+}
+
+/* A field's caption: on a card, in the card's deep pink. */
+.esc-app .calm-label {
+  display: block;
+  margin-bottom: var(--esc-space-2);
+  font-size: var(--esc-text-sub);
+  font-weight: 700;
+  color: var(--esc-label, var(--esc-ink-muted));
+  opacity: 1;
+}
+
+/*
+  A label and a field's note are siblings of the field in the pane, so the
+  pane's gap would hold them as far from their field as from the next one.
+  Pull each up to the field it belongs to; the gap stays between fields.
+*/
+.esc-app .lycra-pane > .calm-label {
+  margin-bottom: calc(var(--esc-space-2) - var(--esc-pane-gap));
+}
+
+.esc-app .lycra-pane > p.calm-sub {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.esc-app .lycra-pane > .lycra-field + p.calm-sub {
+  margin-top: calc(var(--esc-space-2) - var(--esc-pane-gap));
+}
+
+/* A title and its value at the two ends of one line. */
+.esc-app .calm-row,
+.esc-app .rank-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esc-space-3);
+  width: 100%;
+}
+
+/* Two or three moves side by side (previous / next, tabs). */
+.esc-app .lycra-pane.calm-split {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  --esc-pane-gap: var(--esc-space-3);
+}
+
+/* A rating scale: the numbers 1..max as a grid of small round tiles. */
+.esc-app .lycra-pane.calm-scale {
+  grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+  --esc-pane-gap: var(--esc-space-3);
+}
+
+.esc-app .calm-scale .lycra {
+  min-width: 0;
+  padding: var(--esc-space-3) 0;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+
+/*
+  A sheet (Sheet.tsx): the label on the left as a dark tile, the value
+  picker on the right. The labels are tiles, so white on dark in both themes.
+*/
+.esc-app table.calm-sheet {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 var(--esc-space-2);
+  margin: calc(var(--esc-space-2) * -1) 0;
+}
+
+.esc-app .calm-sheet th {
+  width: 45%;
+  padding: 0 var(--esc-space-1) 0 0;
+  text-align: left;
+  font-weight: inherit;
+}
+
+.esc-app .calm-sheet td {
+  padding: 0;
+}
+
+.esc-app .calm-sheet th .lycra {
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  padding: var(--esc-space-2);
+  /* A label breaks between words; inside one only if that word alone overflows. */
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+/* A stepper (Stepper.tsx): big minus, the value, big plus. One focus stop. */
+.esc-app .calm-stepper {
+  display: grid;
+  /* 44px steps keep the value readable at 320px; the rows stay 52px tall. */
+  grid-template-columns: calc(var(--esc-target-min) - 8px) minmax(0, 1fr) calc(var(--esc-target-min) - 8px);
+  gap: var(--esc-space-2);
+}
+
+.esc-app .calm-stepper .calm-stepper-value:focus-visible {
+  outline: 2px solid var(--esc-focus);
+  outline-offset: 3px;
+}
+
+.esc-app .calm-stepper .calm-stepper-step {
+  padding: 0;
+  font-size: var(--esc-text-heading);
+}
+
+.esc-app .calm-stepper .calm-stepper-value {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esc-space-1);
+  padding: var(--esc-space-2);
+  min-width: 0;
+  min-height: var(--esc-target-min);
+  overflow: hidden;
+  text-align: center;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Correct and wrong: a glyph in the colour, never the colour alone. */
+.esc-app .calm-marker {
+  position: absolute;
+  left: auto;
+  right: var(--esc-space-4);
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.esc-app .calm-marker.is-correct {
+  color: var(--esc-correct);
+}
+
+.esc-app .calm-marker.is-wrong {
+  color: var(--esc-wrong);
+}
+
+/* A marked control keeps its label clear of the glyph at its end, and centred. */
+.esc-app .lycra.is-marked {
+  padding-inline: calc(var(--esc-space-4) + 20px + var(--esc-space-3));
+}
+
+/* The big screen: the same surface for a TV across the room. */
+.esc-app .calm-page.calm-screen {
+  font-size: 1.35rem;
+}
+
+.esc-app .calm-screen .lycra {
+  min-height: 3.75rem;
+  font-size: 1.35rem;
+}
+
+.esc-app .calm-screen .calm-sub {
+  font-size: 1rem;
+}
+
+.esc-app .calm-screen .esc-section {
+  font-size: 1.75rem;
+}
+
+/*
+  The badge (Badge.tsx): a dark tile like a Row, for a number or code
+  worth reading from across the room. Information, so no pointer, hover
+  or press.
+*/
+.esc-app .esc-badge {
+  --esc-ink: var(--esc-stage-ink);
+  --esc-ink-muted: var(--esc-stage-ink-muted);
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--esc-target-min);
+  padding: var(--esc-space-2) var(--esc-space-6);
+  border-radius: var(--esc-radius-control);
+  color: var(--esc-ink);
+  text-align: center;
+  background: var(--esc-tile);
+  box-shadow: var(--esc-tile-edge);
+  cursor: default;
+}
+
+.esc-app .esc-badge-label {
+  font-family: var(--esc-font-body);
+  font-size: var(--esc-text-sub);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--esc-ink);
+}
+
+.esc-app .esc-badge-value {
+  font-family: var(--esc-font-display);
+  font-size: var(--esc-text-title);
+  line-height: 1.1;
+  letter-spacing: var(--esc-title-tracking);
+  color: var(--esc-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esc-app .lycra {
+    transition: none;
+  }
+}
+
+/*
+  The full-screen QR code (QrFullScreen.tsx): covers the phone screen on
+  the stage, the code on a white card as wide as the screen allows.
+*/
+.esc-qr {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esc-space-4);
+  box-sizing: border-box;
+  padding: var(--esc-space-4);
+  overflow-y: auto;
+  color: var(--esc-ink);
+  text-shadow: var(--esc-stage-text-shadow);
+  background: var(--esc-bg);
+}
+
+.esc-qr.is-window {
+  position: fixed;
+}
+
+.esc-qr-title {
+  margin: 0;
+  font-family: var(--esc-font-display);
+  font-size: var(--esc-text-title);
+  letter-spacing: var(--esc-title-tracking);
+}
+
+.esc-app .esc-qr .esc-qr-card {
+  width: min(100%, 22rem);
+  padding: var(--esc-space-4);
+  box-sizing: border-box;
+}
+
+.esc-qr-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+}
+
+.esc-qr-actions {
+  width: min(100%, 22rem);
+}
