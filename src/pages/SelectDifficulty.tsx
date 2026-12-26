@@ -28,6 +28,7 @@ const SelectDifficulty = () => {
 
   return (
     <CalmPage
+      className="calm-menu"
       title="Pick a difficulty"
       subtitle="The classic quiz, just you. How well do you know your Eurovision?"
       footer={<CalmLink onClick={() => navigate("/")}>Back to ESCParty</CalmLink>}

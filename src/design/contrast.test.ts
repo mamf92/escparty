@@ -94,10 +94,11 @@ describe("design token contrast", () => {
     }
   });
 
-  it("stage text keeps a solid outline in the halo colour in both themes", () => {
+  it("Calm uses clear type and Sparkle keeps the outline in the halo colour", () => {
     // Unblurred copies a pixel out on all four diagonals: every glyph edge
     // meets the halo, so the ink-on-halo ratio above is the one a reader gets.
-    for (const css of [calm, glam]) {
+    expect(calm).toContain("--esc-stage-text-shadow: none;");
+    for (const css of [glam]) {
       const start = css.indexOf("--esc-stage-text-shadow:");
       const shadow = css.slice(start, css.indexOf(";", start));
       for (const [x, y] of [["-1px", "-1px"], ["1px", "-1px"], ["-1px", "1px"], ["1px", "1px"]]) {

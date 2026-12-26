@@ -13,6 +13,7 @@ const HostParty = () => {
 
   return (
     <CalmPage
+      className="calm-menu"
       title="Host a party"
       subtitle="Pick tonight's game. Your guests join with the code you get."
       footer={(
@@ -23,7 +24,7 @@ const HostParty = () => {
       )}
       actions={(
         <Ground>
-          <ChoiceGrid role="group" aria-label="What to host">
+          <ChoiceGrid columns={1} role="group" aria-label="What to host">
             <ChoiceCard
               title="Host a quiz"
               sub="Everyone answers on their phone, live"

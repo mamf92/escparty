@@ -29,6 +29,9 @@ and opens the quiz library), and the scoreboard party's `PartyHome.tsx`
 `MobileFrame` (see below) except the standalone `/fabric-ui` demo route and
 the party's and the night's big screens, which fill the window for a TV.
 
+- `/entries` (ContestEntries): reads existing contest lineups, falls back to explicitly provisional examples, and stores private 2027 country ratings on-device via `contestRatings.ts`. No new Firestore writes.
+- Quiz library and builder use curated country/scope metadata from `countryTopics.ts`. Generated `t-country-...` quiz keys resolve deterministically through the existing template loader, including multiplayer and copy-to-builder.
+
 ## `src/components/`
 
 Mostly not small reusable pieces, despite the folder name:
@@ -56,7 +59,7 @@ Mostly not small reusable pieces, despite the folder name:
   retried with the same guest id and name. Each page passes its own write,
   its pending-join storage and its error view.
 
-- `MobileFrame.tsx` — the phone-frame chrome every routed page renders inside
+- `MobileFrame.tsx` — the responsive app shell every routed page renders inside
   (except `/fabric-ui` and the big screen), with the app bar: the brand
   (a link home) and the Sparkle mode switch. A page with something in
   progress (a running quiz, a room this tab is in, a quiz being built)
@@ -257,3 +260,10 @@ they cover, not here. See
 three quiz question sets (easy/medium/hard) — one set is bundled, the other
 is fetched at runtime. `QuizDataProvider.ts` is what reconciles which one
 actually gets used.
+
+The curated country index distinguishes national selections from international
+Eurovision questions. It uses existing question IDs and deliberately exposes
+only countries with content; generated rounds may be short. A country round
+uses the existing template key format, so Firestore validation and the room
+phase protocol do not change. The builder's filtering is display-only and
+does not add fields to saved question documents.

@@ -10,6 +10,7 @@
  * answer to another one (or be answered by the quiz's own title or
  * tagline); `questionBank.test.ts` checks the ids exist.
  */
+import { countryTemplateById } from "./countryTopics";
 import type { BreakEvery } from "../utils/quizModel";
 import type { QuizDifficulty } from "../utils/QuizDataProvider";
 
@@ -103,4 +104,4 @@ export const QUIZ_TEMPLATES: QuizTemplate[] = [
 ];
 
 export const quizTemplate = (id: string): QuizTemplate | undefined =>
-    QUIZ_TEMPLATES.find(template => template.id === id);
+    QUIZ_TEMPLATES.find(template => template.id === id) ?? countryTemplateById(id);

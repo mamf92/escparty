@@ -2,16 +2,15 @@
   The surface: every shape on a screen, in both themes
   (docs/design/design-system.md, "Components").
 
-  Four materials on one dark pink stage:
+  Four materials on the midnight stage:
 
     card     a white card, for anything with a field (a form)
     button   a white button on the stage: an action
     tile     a dark tile on the stage: a choice, or a row of information
-    primary  the black button: the screen's next step
+    primary  the pink button: the screen's next step
 
-  and one accent: a chosen tile or button turns hot pink, set in white.
-  Inside a card the same roles are made of blush, with Pearl's soft
-  raised-and-pressed depth. Nothing has a border.
+  and selection: a chosen tile or button turns plum, set in white.
+  Inside a card the same roles are pale lavender with subtle inset edges.
 
   The class names are the ones the screens already use (calm-ground,
   lycra-pane, lycra, lycra-field ...); `Ground`, `Pane`, `Control`, `Row`
@@ -33,13 +32,13 @@
 .esc-app .calm-ground {
   position: relative;
   width: 100%;
-  padding: var(--esc-space-2) 0;
+  padding: 0;
   border-radius: 0;
   background: none;
 }
 
 .esc-app .calm-ground + .calm-ground {
-  margin-top: var(--esc-space-4);
+  margin-top: var(--esc-space-2);
 }
 
 /* Two panes in one section (a split row over a stack) keep a pane's gap. */
@@ -207,7 +206,7 @@
 }
 
 /*
-  The screen's next step: the black button. It still answers a point and
+  The screen's next step: the pink button. It still answers a point and
   a press; a chosen control stays pink instead (Surface.tsx never marks a
   chosen control high).
 */
@@ -217,9 +216,9 @@
   --esc-correct: var(--esc-stage-correct);
   --esc-wrong: var(--esc-stage-wrong);
   --esc-label: var(--esc-stage-ink-muted);
-  font-family: var(--esc-font-display);
-  font-weight: 400;
-  letter-spacing: 0.03em;
+  font-family: var(--esc-font-body);
+  font-weight: 750;
+  letter-spacing: normal;
   color: var(--esc-ink);
   background: var(--esc-primary);
   box-shadow: var(--esc-primary-lift);
@@ -671,4 +670,35 @@
 
 .esc-qr-actions {
   width: min(100%, 22rem);
+}
+
+/* Classic app layout: compact labels, readable rows and stable wrapping. */
+.esc-app .lycra,
+.esc-app .lycra-pane,
+.esc-app .calm-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.esc-app .lycra[role="tab"] {
+  padding-inline: var(--esc-space-2);
+  font-weight: 700;
+}
+
+.esc-app .lycra.is-static .esc-link {
+  align-self: flex-end;
+  font-size: var(--esc-text-sub);
+}
+
+.esc-app .lycra-pane:is(.is-card, :has(.lycra-field)) {
+  color-scheme: light;
+}
+
+.esc-app .lycra-pane.esc-filter-card:is(.is-card, :has(.lycra-field)) {
+  --esc-pane-gap: var(--esc-space-4);
+  padding: var(--esc-space-4);
+}
+
+.esc-app .calm-entries .esc-link {
+  flex-shrink: 0;
 }

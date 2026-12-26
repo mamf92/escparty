@@ -22,40 +22,21 @@
   display: block;
 }
 
-/* The screen is the container the ball (and the header's room for it) is sized by. */
+/* Keep the disco-ball identity on the landing screen, not above every task. */
 .esc-app {
   container-type: inline-size;
-  /*
-    The room the page header leaves for the ball, which hangs just above
-    it. Declared here, not on :root: a custom property resolves its var()s
-    where it is declared, so on :root it would keep the fallback ball size.
-  */
-  --esc-stage-clearance: calc(var(--esc-ball-size) + 0.5625rem);
+  --esc-ball: none;
+  --esc-ball-size: 0px;
+  --esc-stage-clearance: var(--esc-space-3);
 }
 
-@supports (width: 1cqw) {
-  .esc-app {
-    --esc-ball-size: clamp(84px, 24cqw, 200px);
-  }
-}
-
-/*
-  Home (`calm-hero` on CalmPage) shows a bigger ball over
-  the page: the landing screen's centrepiece. The header's clearance
-  follows the size, as it does everywhere. Where :has() isn't there, Home
-  keeps the standard size.
-*/
 .esc-app:has(.calm-page.calm-hero) {
-  --esc-ball-size: 168px;
+  --esc-ball: visible;
+  --esc-ball-size: clamp(100px, 30cqw, 160px);
+  --esc-ball-hang: 76px;
+  --esc-stage-clearance: calc(var(--esc-ball-size) + var(--esc-space-5));
 }
 
-@supports (width: 1cqw) {
-  .esc-app:has(.calm-page.calm-hero) {
-    --esc-ball-size: clamp(148px, 46cqw, 280px);
-  }
-}
-
-/* An invisible box the ball's size and hang are measured from (Stage.tsx). */
 .esc-stage-ball {
   position: absolute;
   top: var(--esc-ball-hang);
@@ -65,40 +46,25 @@
   visibility: hidden;
 }
 
-/* The page header leaves room for the ball hanging over it. */
 .esc-app .calm-page {
   padding-top: var(--esc-stage-clearance);
 }
 
-
-/*
-  The party room (`calm-compact` on CalmPage) is worked with a thumb on a
-  phone, so its ball is small and its title one line, to leave the screen
-  to the rating sheet. The header's clearance follows the ball's size.
-*/
-.esc-app:has(.calm-page.calm-compact) {
-  --esc-ball-size: 56px;
-  --esc-ball-hang: 40px;
+.esc-app .calm-menu .calm-actions {
+  margin-top: var(--esc-space-3);
 }
 
-@supports (width: 1cqw) {
-  .esc-app:has(.calm-page.calm-compact) {
-    --esc-ball-size: clamp(48px, 14cqw, 72px);
-  }
+.esc-app .calm-hero .calm-actions {
+  margin-top: clamp(var(--esc-space-6), 7vh, 4rem);
 }
 
-/*
-  `calm-noball` (on CalmPage) hides the disco ball and its spots for a screen
-  that needs the room: `--esc-ball: none` is read by Stage.tsx, which then paints
-  neither, and the header's clearance shrinks to a small gap. Sparkle's
-  sequins and Calm's gradient stay.
-*/
-.esc-app:has(.calm-page.calm-noball) {
-  --esc-ball: none;
-  --esc-ball-size: 0px;
-  --esc-ball-hang: 0px;
-  --esc-stage-clearance: var(--esc-space-3);
+@media (min-width: 768px) {
+  .esc-app .calm-actions { margin-top: var(--esc-space-4); }
 }
+
+/* Sparkle retains the live shader but reads as ambient lighting, not a busy floor. */
+.esc-stage-sequins { opacity: 0.18; }
+.esc-stage-lights { opacity: 0.95; }
 
 .esc-app .calm-compact .esc-title {
   font-size: var(--esc-text-heading);
