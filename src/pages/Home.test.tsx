@@ -8,6 +8,7 @@ const DESTINATIONS = [
   ["Host a party", "/host"],
   ["Join a party", "/join"],
   ["Play a quiz solo", "/select-difficulty"],
+  ["Explore contest entries", "/entries"],
 ] as const;
 
 // Also a smoke test for the harness: a real page renders under the
@@ -34,8 +35,8 @@ describe("Home", () => {
     }
     // Hosting is the next step: the one black button.
     expect(buttons.filter(button => button.classList.contains("is-high"))).toEqual([buttons[0]]);
-    // Solo play is the quiet link, not a third button.
-    expect(screen.getByRole("button", { name: "Play a quiz solo" })).toHaveClass("esc-link");
+    // Solo activities are separate choice cards, not another party action.
+    expect(screen.getByRole("button", { name: "Play a quiz solo" })).toHaveClass("esc-choice-card");
   });
 
   it.each(DESTINATIONS)("%s goes to %s", async (label, path) => {

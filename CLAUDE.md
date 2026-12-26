@@ -38,7 +38,7 @@ red run doesn't yet block merge (branch protection, #49). See
 ## Where things live
 
 `src/pages/` holds most screens; `src/components/` has `MobileFrame.tsx`
-(the phone-frame chrome), `CalmPage.tsx` (chrome for Calm screens) and
+(the responsive app shell), `CalmPage.tsx` (chrome for Calm screens) and
 `Quiz.tsx` (~700 lines — the biggest single file in the app, despite the
 folder name most "components" are pages). `src/data/` holds the question
 bank and premade quizzes; `quizModel.ts` and `quizCatalog.ts` in
@@ -69,15 +69,11 @@ styled-components is for layout only. `src/test/designGuard.test.ts` fails
 `npm test` on a hex or `rgb()`/`hsl()` colour or `theme.colors` outside
 `src/design/` (and the `/fabric-ui` demo, which keeps its own palette).
 
-The language is "Bobby Socks": a dark pink stage under a disco ball,
-where a white card is a form, a white button an action, a dark tile a
-choice or information, hot pink what is chosen, and one black button the
-screen's next step (`elevation="high"`).
+The language is "Midnight Stage": a midnight indigo stage, white forms and secondary actions, dark choice and information tiles, plum selection and a pink primary next step (`elevation="high"`). The disco ball is the Home signature.
 
-- **Calm** — the accessible default and landing state: a still ball in
-  muted pinks, no motion beyond a press.
+- **Calm** — the accessible default and landing state: a restrained stage with a still ball on Home, no motion beyond a press.
 - **Sparkle** — opt-in via the **Sparkle mode** switch: the same screens
-  on pink sequins under a turning ball, animated only when the system
+  on subdued ambient sequins with a turning ball on Home, animated only when the system
   allows motion. Only the stage (`src/design/Stage.tsx`) differs.
 
 The `escparty-calm`/`escparty-sparkle` skills describe the older lycra

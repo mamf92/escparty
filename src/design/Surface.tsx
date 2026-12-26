@@ -7,7 +7,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
  *   <Ground>            a section of the page, layout only (.calm-ground)
  *     <Pane>            a stack, or a white card when it holds a Field (.lycra-pane)
  *       <Control />     a button, always a <button> (.lycra): white for an
- *                       action, a dark tile for a choice, black for the next step
+ *                       action, a dark tile for a choice, pink for the next step
  *       <Row />         a dark tile of information, not a control (.lycra.is-static)
  *       <Field />       a blush well on a card: input, select or textarea (.lycra-field)
  *
@@ -36,12 +36,12 @@ export const Pane = ({ as: Tag = "div", layout = "stack", className, ...props }:
 };
 
 type ControlProps = ComponentPropsWithRef<"button"> & {
-  /** Chosen turns hot pink: the answer or option someone picked. */
+  /** Chosen turns plum: the answer or option someone picked. */
   chosen?: boolean;
   /** A row with a title and detail under it, left aligned. */
   block?: boolean;
   /**
-   * `high` is the black button: the screen's one next step
+   * `high` is the pink button: the screen's one next step
    * (design-system.md, "Page anatomy"). It still answers hover and press,
    * and `chosen` wins over it: a chosen control stays pink.
    */
@@ -90,7 +90,7 @@ type FieldProps =
   | ({ as: "select" } & ComponentPropsWithRef<"select">)
   | ({ as: "textarea" } & ComponentPropsWithRef<"textarea">);
 
-/** A sunken field: an <input> by default, or `as="select"` / `as="textarea"`. */
+/** A field: an <input> by default, or `as="select"` / `as="textarea"`. */
 export const Field = ({ as: Tag = "input", className, ...props }: FieldProps) => (
   <Tag className={cx("lycra-field", className)} {...(props as object)} />
 );

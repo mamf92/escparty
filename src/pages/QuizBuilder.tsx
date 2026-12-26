@@ -5,6 +5,7 @@ import { useLeaveGuard } from "../hooks/useLeaveGuard";
 import { Control, Field, Ground, Pane, Row } from "../design";
 import { customQuizKey, saveCustomQuiz } from "../utils/customQuizzes";
 import { loadQuizForEditing } from "../utils/quizCatalog";
+import { COUNTRY_TOPICS, matchesCountryTopic, type TopicScope } from "../data/countryTopics";
 import { focusSoon } from "../utils/focusSoon";
 import { radioGroupKeys, radioTabIndex } from "../utils/radioGroupKeys";
 import type { QuizDifficulty } from "../utils/QuizDataProvider";
@@ -94,6 +95,8 @@ const QuizBuilder = () => {
 
     const [bank, setBank] = useState<BankQuestion[] | null>(null);
     const [category, setCategory] = useState<QuestionCategory | "all">("all");
+    const [country, setCountry] = useState("all");
+    const [scope, setScope] = useState<TopicScope>("all");
     const [difficulty, setDifficulty] = useState<QuizDifficulty | "all">("all");
 
     // The brand asks while there is a quiz in the making that isn't saved
@@ -350,7 +353,7 @@ const QuizBuilder = () => {
     if (mode === "bank") {
         const shown = (bank ?? []).filter(question =>
             (category === "all" || question.category === category) &&
-            (difficulty === "all" || question.difficulty === difficulty));
+            (difficulty === "all" || question.difficulty === difficulty) && matchesCountryTopic(question.id, country, scope));
         return (
             <CalmPage
                 title="Question bank"
@@ -358,7 +361,7 @@ const QuizBuilder = () => {
                 footer={<CalmLink onClick={backFromBank}>Back to your quiz</CalmLink>}
             >
                 <Ground>
-                    <Pane>
+                    <Pane className="esc-filter-card">
                         <label className="calm-label" htmlFor={fieldId("category")}>Category</label>
                         <Field
                             as="select"
@@ -379,6 +382,17 @@ const QuizBuilder = () => {
                             <option value="all">Any difficulty</option>
                             {Object.entries(DIFFICULTY_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                         </Field>
+                        <label className="calm-label" htmlFor={fieldId("country")}>Country</label>
+                        <Field as="select" id={fieldId("country")} value={country} onChange={event => setCountry(event.target.value)}>
+                            <option value="all">All countries</option>
+                            {COUNTRY_TOPICS.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+                        </Field>
+                        <label className="calm-label" htmlFor={fieldId("scope")}>Question scope</label>
+                        <Field as="select" id={fieldId("scope")} value={scope} onChange={event => setScope(event.target.value as TopicScope)}>
+                            <option value="all">All questions</option>
+                            <option value="esc">Eurovision only</option>
+                            <option value="local">National selection only</option>
+                        </Field>
                     </Pane>
                 </Ground>
                 {bankFailed ? (
@@ -395,7 +409,7 @@ const QuizBuilder = () => {
                 ) : shown.length === 0 ? (
                     <Ground>
                         <Pane>
-                            <Row>No questions match that category and difficulty. Try all categories or any difficulty.</Row>
+                            <Row>No questions match that category and difficulty. Try widening the filters.</Row>
                         </Pane>
                     </Ground>
                 ) : (

@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { HashRouter as Router, Outlet, Route, Routes } from "react-router-dom";
 import styled from "styled-components";
 import Home from "./pages/Home";
+import ContestEntries from "./pages/ContestEntries";
 import HostParty from "./pages/HostParty";
 import JoinParty from "./pages/JoinParty";
 import SelectDifficulty from "./pages/SelectDifficulty";
@@ -30,7 +31,7 @@ import { DesignThemeProvider, Stage, ThemeSwitch } from "./design";
 // bundle. Only the demo route pays for them.
 const FabricQuizDemo = lazy(() => import("./fabric-ui/FabricQuizDemo"));
 
-// The app screens all live inside the phone frame. The Fabric UI demo is a
+// App screens use the responsive app shell. The Fabric UI demo is a
 // full bleed design concept, so it sits outside it.
 const FramedLayout = () => (
   <MobileFrame>
@@ -39,7 +40,7 @@ const FramedLayout = () => (
 );
 
 // The party's big screen is for a TV across the room, so it fills the
-// window instead of sitting in the phone frame (#84). It keeps the theme
+// window instead of sitting in the app shell (#84). It keeps the theme
 // switch, so the host can put the TV in Sparkle too.
 const TvLayout = ({ children }: { children: ReactNode }) => (
   <TvScreen className="esc-app">
@@ -64,7 +65,7 @@ const TvScroll = styled.div`
   inset: 0;
   z-index: 1;
   overflow-y: auto;
-  padding: 2rem 1.5rem;
+  padding: var(--esc-space-6) var(--esc-space-4);
 
   & > * {
     max-width: 960px;
@@ -104,6 +105,7 @@ const App = () => {
           <Route path="/n/:code/screen" element={<TvLayout><NightScreen /></TvLayout>} />
           <Route element={<FramedLayout />}>
             <Route path="/" element={<Home />} />
+            <Route path="/entries" element={<ContestEntries />} />
             <Route path="/host" element={<HostParty />} />
             <Route path="/join" element={<JoinParty />} />
             <Route path="/join/:code" element={<JoinParty />} />

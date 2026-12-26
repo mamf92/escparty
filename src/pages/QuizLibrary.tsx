@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CalmLink, CalmNote, CalmPage } from "../components/CalmPage";
-import { Control, Ground, Pane } from "../design";
+import { Control, Field, Ground, Pane } from "../design";
 import { QuizCardGrid } from "../components/QuizCard";
-import { quizCardsFor } from "../utils/quizCatalog";
+import { quizCardsFor, quizMinutes, templateKey } from "../utils/quizCatalog";
 import { customQuizId, forgetMyQuiz, isCustomQuizKey, listMyQuizzes, type MyQuiz } from "../utils/customQuizzes";
+import { COUNTRY_TOPICS, countryTemplate, type TopicLevel, type TopicScope } from "../data/countryTopics";
 import { focusSoon } from "../utils/focusSoon";
 
 /**
@@ -18,6 +19,10 @@ const QuizLibrary = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const [myQuizzes, setMyQuizzes] = useState(listMyQuizzes);
+    const [search, setSearch] = useState("");
+    const [level, setLevel] = useState("all");
+    const [country, setCountry] = useState("all");
+    const [scope, setScope] = useState<TopicScope>("all");
     // A quiz just saved in the builder comes back picked. It also comes
     // with the router state, so it's listed even if this browser couldn't
     // store the list (private mode, full storage).
@@ -34,7 +39,16 @@ const QuizLibrary = () => {
         : [];
 
     const choices = quizCardsFor([...justSaved, ...myQuizzes]);
-    const choice = choices.find(option => option.key === picked) ?? null;
+    const filteredRound = country !== "all" || scope !== "all";
+    const topic = filteredRound && level !== "custom" ? countryTemplate(country, level as TopicLevel, scope) : undefined;
+    const pool = !filteredRound ? choices : topic ? [{
+        key: templateKey(topic), title: topic.title, level: topic.level, questionCount: topic.questionIds.length,
+        minutes: quizMinutes(topic.questionIds.length, topic.breakEvery), description: topic.tagline,
+    }] : [];
+    const visible = pool.filter(quiz =>
+        (filteredRound || level === "all" || (quiz.level ?? "custom") === level) &&
+        `${quiz.title} ${quiz.description}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+    const choice = visible.find(option => option.key === picked) ?? null;
     const mine = choice !== null && isCustomQuizKey(choice.key);
 
     const pick = (key: string) => {
@@ -77,7 +91,34 @@ const QuizLibrary = () => {
                 </Pane>
             </Ground>
 
-            <QuizCardGrid ref={listRef} label="Quizzes" quizzes={choices} picked={picked} onPick={pick} />
+            <Ground>
+                <Pane className="esc-filter-card">
+                    <label className="calm-label" htmlFor="quiz-search">Find a quiz</label>
+                    <Field id="quiz-search" type="search" value={search} placeholder="Title or topic" onChange={event => { setSearch(event.target.value); setConfirming(false); }} />
+                    <label className="calm-label" htmlFor="quiz-level">Difficulty</label>
+                    <Field as="select" id="quiz-level" value={level} onChange={event => { setLevel(event.target.value); setConfirming(false); }}>
+                        <option value="all">Any difficulty</option>
+                        <option value="easy">Easy</option>
+                        <option value="medium">Medium</option>
+                        <option value="hard">Hard</option>
+                        <option value="custom">Your quizzes</option>
+                    </Field>
+                    <label className="calm-label" htmlFor="quiz-country">Country</label>
+                    <Field as="select" id="quiz-country" value={country} onChange={event => { setCountry(event.target.value); if (level === "custom" && event.target.value !== "all") setLevel("all"); setConfirming(false); }}>
+                        <option value="all">All countries</option>
+                        {COUNTRY_TOPICS.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+                    </Field>
+                    <label className="calm-label" htmlFor="quiz-scope">Question scope</label>
+                    <Field as="select" id="quiz-scope" value={scope} onChange={event => { setScope(event.target.value as TopicScope); setConfirming(false); }}>
+                        <option value="all">All questions</option>
+                        <option value="esc">Eurovision only</option>
+                        <option value="local">National selection only</option>
+                    </Field>
+                </Pane>
+            </Ground>
+            {visible.length > 0
+                ? <QuizCardGrid ref={listRef} label="Quizzes" quizzes={visible} picked={choice?.key ?? null} onPick={pick} />
+                : <CalmNote>No quizzes match your filters.</CalmNote>}
 
             {choice ? (
                 <Ground>
@@ -111,9 +152,9 @@ const QuizLibrary = () => {
                         )}
                     </Pane>
                 </Ground>
-            ) : (
+            ) : visible.length > 0 ? (
                 <CalmNote>Pick a quiz above to play or host it.</CalmNote>
-            )}
+            ) : null}
             {myQuizzes.length > 0 && (
                 <CalmNote>Your quizzes are listed on this device only. Anyone with a room code can play them.</CalmNote>
             )}

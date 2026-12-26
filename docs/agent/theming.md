@@ -8,9 +8,7 @@ components, UX patterns, accessibility, PR checklist); the code is in
 
 ## How the theme is switched on live pages
 
-One design language ("Bobby Socks": white cards, white buttons, dark
-tiles and one black next step on a dark pink stage under a disco ball),
-two themes.
+One design language ("Midnight Stage": indigo stage, lavender fields, white secondary actions, dark choices and pink primary/selected states), two themes.
 `data-theme="calm" | "sparkle"` sits on `<html>`: `index.html` sets it from
 `localStorage["escparty-theme"]` before first paint and
 `DesignThemeProvider` (in `App.tsx`) keeps it in sync with the **Sparkle
@@ -22,7 +20,7 @@ mode** switch in the app bar (`MobileFrame`) and on the big screen.
 - `src/design/surface.css` draws every surface class (`calm-ground`,
   `lycra-pane`, `lycra`, `lycra-field`, …) from those tokens, picking the
   material from the markup: a pane with a field is a card, a control with
-  `aria-pressed` or a choice role is a tile, `is-high` is the black next
+  `aria-pressed` or a choice role is a tile, `is-high` is the pink next
   step.
 - `src/design/Stage.tsx` (with `stage.css`, and the maths in
   `stageLights.ts`) draws the stage behind the screen: the disco ball and
@@ -41,11 +39,9 @@ outside `src/design/`.
 
 ## The two themes
 
-- **Calm** — the default and accessible landing experience. The dark
-  pink stage with a still disco ball in muted pinks; no motion beyond the
-  press.
+- **Calm** — the default and accessible landing experience. The midnight stage with a still disco ball on Home; no motion beyond the press.
 - **Sparkle** — opt-in, never the landing state. The same screens on a
-  floor of pink sequins, with a white and light pink ball turning slowly
+  subdued ambient pink sequins, with the landing ball turning slowly
   clockwise and its light spots sweeping right to left; the pointer is the lamp.
   It only moves when the system allows motion.
 
@@ -80,7 +76,7 @@ the host's view, the single-player entry, the solo scoreboard, the
 multiplayer create and join screen) with reduced motion on and measures it
 with `judge()`: no frames, a card only
 around a form and always white, an action white (blush on a card) and
-lifted, a choice a dark tile, chosen hot pink, at most four text sizes, nothing moving, and a small budget for green
+lifted, a choice a dark tile, chosen plum, at most four text sizes, nothing moving, and a small budget for green
 and red. The measurements are attached to the Playwright report. Add a
 `judge()` call when you build a new screen. Sparkle's contrast is checked
 from its tokens (`src/design/contrast.test.ts`), and `e2e/theme.spec.ts`

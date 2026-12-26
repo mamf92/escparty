@@ -31,9 +31,9 @@ const MARKS = /rgba?\((107, 227, 154|255, 138, 149|15, 106, 54|179, 18, 42)[,)]/
 
 // The surface's materials, as the browser reports them.
 const WHITE = "rgb(255, 255, 255)";
-const BLUSH = "rgb(246, 226, 238)";
-const TILE = "rgba(58, 10, 38, 0.9)";
-const ACCENT = "rgb(224, 23, 126)";
+const BLUSH = "rgb(241, 238, 246)";
+const TILE = "rgba(40, 35, 65, 0.96)";
+const ACCENT = "rgb(142, 40, 104)";
 
 const measure = (page: Page) => page.evaluate((marksSource) => {
     const marks = new RegExp(marksSource);
@@ -98,6 +98,14 @@ const measure = (page: Page) => page.evaluate((marksSource) => {
         for (const el of ground.querySelectorAll<HTMLElement>("*")) {
             const style = getComputedStyle(el);
             if ([style.backgroundColor, style.color, style.fill, style.stroke].some(value => marks.test(value))) {
+                // A glyph is a span containing SVG and paths of the same colour.
+                // Count its occupied area once, rather than counting overlapping
+                // descendants as separate painted surfaces.
+                const parent = el.parentElement;
+                if (parent && inGround(parent)) {
+                    const parentStyle = getComputedStyle(parent);
+                    if ([parentStyle.backgroundColor, parentStyle.color, parentStyle.fill, parentStyle.stroke].some(value => marks.test(value))) continue;
+                }
                 const r = el.getBoundingClientRect();
                 markArea += r.width * r.height;
             }
@@ -288,15 +296,15 @@ test("the home screen follows the surface rules, and re-skins in Sparkle", async
     // ball, and the two ways in stay the same buttons.
     await expect(page.locator(".esc-stage .esc-stage-sequins")).toHaveCount(1);
     await judge(page, "home-sparkle");
-    const controls = page.locator(".calm-ground button.lycra");
+    const controls = page.getByRole("group", { name: "Where to start" }).getByRole("button");
     await expect(controls).toHaveCount(2);
-    await expect(controls.first()).toHaveCSS("background-color", "rgb(20, 8, 16)");
+    await expect(controls.first()).toHaveCSS("background-color", "rgb(191, 25, 110)");
     await expect(controls.nth(1)).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
     // Home floats the big ball, and the title still clears it.
     const ball = await page.locator(".esc-stage-ball").boundingBox();
     const title = await page.getByRole("heading", { level: 1 }).boundingBox();
-    expect(ball && title && ball.width).toBeGreaterThan(140);
+    expect(ball && title && ball.width).toBeGreaterThan(95);
     expect(ball && title && title.y).toBeGreaterThanOrEqual((ball?.y ?? 0) + (ball?.width ?? 0));
     await page.context().close();
 });

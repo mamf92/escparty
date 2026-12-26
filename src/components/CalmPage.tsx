@@ -48,7 +48,7 @@ export const CalmNote = ({ className, ...props }: ComponentPropsWithRef<"p">) =>
   <p className={cx("esc-note", className)} {...props} />
 );
 
-const Page = styled.div`
+const Page = styled.main`
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -63,7 +63,9 @@ const Page = styled.div`
 
 // Not a <header>: the app bar is the page's one banner landmark.
 const Header = styled.div`
-  text-align: center;
+  text-align: left;
+  .calm-hero & { text-align: center; }
+  .calm-screen & { text-align: center; }
 `;
 
 // Takes the free space above it, so a short page leaves its actions at the
