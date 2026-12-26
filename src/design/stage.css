@@ -22,21 +22,7 @@
   display: block;
 }
 
-/* Keep the disco-ball identity on the landing screen, not above every task. */
-.esc-app {
-  container-type: inline-size;
-  --esc-ball: none;
-  --esc-ball-size: 0px;
-  --esc-stage-clearance: var(--esc-space-3);
-}
-
-.esc-app:has(.calm-page.calm-hero) {
-  --esc-ball: visible;
-  --esc-ball-size: clamp(100px, 30cqw, 160px);
-  --esc-ball-hang: 76px;
-  --esc-stage-clearance: calc(var(--esc-ball-size) + var(--esc-space-5));
-}
-
+.esc-app { container-type: inline-size; --esc-ball: none; --esc-ball-size: 0px; --esc-ball-hang: 0px; }
 .esc-stage-ball {
   position: absolute;
   top: var(--esc-ball-hang);
@@ -44,22 +30,6 @@
   width: var(--esc-ball-size);
   height: 0;
   visibility: hidden;
-}
-
-.esc-app .calm-page {
-  padding-top: var(--esc-stage-clearance);
-}
-
-.esc-app .calm-menu .calm-actions {
-  margin-top: var(--esc-space-3);
-}
-
-.esc-app .calm-hero .calm-actions {
-  margin-top: clamp(var(--esc-space-6), 7vh, 4rem);
-}
-
-@media (min-width: 768px) {
-  .esc-app .calm-actions { margin-top: var(--esc-space-4); }
 }
 
 /* Sparkle retains the live shader but reads as ambient lighting, not a busy floor. */

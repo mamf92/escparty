@@ -8,45 +8,21 @@ components, UX patterns, accessibility, PR checklist); the code is in
 
 ## How the theme is switched on live pages
 
-One design language ("Midnight Stage": indigo stage, lavender fields, white secondary actions, dark choices and pink primary/selected states), two themes.
-`data-theme="calm" | "sparkle"` sits on `<html>`: `index.html` sets it from
-`localStorage["escparty-theme"]` before first paint and
-`DesignThemeProvider` (in `App.tsx`) keeps it in sync with the **Sparkle
-mode** switch in the app bar (`MobileFrame`) and on the big screen.
+Encore uses the same controls and artwork in Calm and Sparkle.
+The html element gets data-theme from escparty-theme in local storage
+before first paint. DesignThemeProvider keeps both in sync with the
+Sparkle mode switch in the app bar and on TV.
 
-- `src/design/tokens.css` sets every token: colours, fonts, sizes,
-  materials and shadows. Sparkle overrides only `--esc-screen` and
-  `--esc-stage-text-shadow` (`contrast.test.ts` holds it to that).
-- `src/design/surface.css` draws every surface class (`calm-ground`,
-  `lycra-pane`, `lycra`, `lycra-field`, …) from those tokens, picking the
-  material from the markup: a pane with a field is a card, a control with
-  `aria-pressed` or a choice role is a tile, `is-high` is the pink next
-  step.
-- `src/design/Stage.tsx` (with `stage.css`, and the maths in
-  `stageLights.ts`) draws the stage behind the screen: the disco ball and
-  its spots on a 2D canvas, still in Calm and turning in Sparkle, plus
-  Sparkle's WebGL sequins. `MobileFrame` and the big screen render it
-  once. With reduced motion it is one still frame.
-
-All of it is scoped to `.esc-app`, so `/fabric-ui` is untouched, and is
-imported once, from `main.tsx`, via `src/design/design-system.css`. Never
-import a surface stylesheet from a page.
-
-Those tokens are the app's only palette: the styled-components theme and
-its named colours are gone (#179), and `src/test/designGuard.test.ts`
-fails `npm test` on a hex or `rgb()`/`hsl()` colour, or `theme.colors`,
-outside `src/design/`.
-
-## The two themes
-
-- **Calm** — the default and accessible landing experience. The midnight stage with a still disco ball on Home; no motion beyond the press.
-- **Sparkle** — opt-in, never the landing state. The same screens on a
-  subdued ambient pink sequins, with the landing ball turning slowly
-  clockwise and its light spots sweeping right to left; the pointer is the lamp.
-  It only moves when the system allows motion.
-
-The boards both were chosen from, and two style studies kept for later
-adjustments, are in `docs/design/references/`.
+- tokens.css defines shared colours and typography. Only the screen
+  and text shadow change in Sparkle. contrast.test.ts verifies this.
+- surface.css draws the graphite cards, slate controls, lime primary
+  and violet selection from semantic component states.
+- Stage.tsx renders subdued WebGL sequins for Sparkle. The app disables
+  the canvas ball. Home uses a static mirrored heart in both modes.
+  Reduced motion freezes the shader. Calm is the default.
+- shell.css, home.css and screens.css handle layout. main.tsx imports
+  the ordered styles once via design-system.css. Keep all palette
+  values under src/design, as enforced by designGuard.test.ts.
 
 ## The /fabric-ui demo
 
@@ -73,11 +49,9 @@ on; Sparkle is the user's switch.
 join, rate, my ranking, the room, host tools, awards, big screen) and
 each screen migrated since (the app's Home screen, the scoreboard break and
 the host's view, the single-player entry, the solo scoreboard, the
-multiplayer create and join screen) with reduced motion on and measures it
-with `judge()`: no frames, a card only
-around a form and always white, an action white (blush on a card) and
-lifted, a choice a dark tile, chosen plum, at most four text sizes, nothing moving, and a small budget for green
-and red. The measurements are attached to the Playwright report. Add a
+multiplayer create and join screen) with reduced motion. Verify the graphite
+cards, slate controls, selected tiles, visible text hierarchy and markers.
+The measurements are attached to the Playwright report. Add a
 `judge()` call when you build a new screen. Sparkle's contrast is checked
 from its tokens (`src/design/contrast.test.ts`), and `e2e/theme.spec.ts`
 checks the switch: it turns Sparkle on (the sequin canvas appears),

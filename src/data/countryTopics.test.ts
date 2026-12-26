@@ -12,6 +12,16 @@ describe("country quiz topics", () => {
                     expect(countryTemplateById(template.id)).toEqual(template);
                     expect(template.questionIds.every(id => bankQuestion(id))).toBe(true);
                     expect(template.questionIds.every(id => matchesCountryTopic(id, country.id, scope))).toBe(true);
+                    const questions = template.questionIds.map(id => bankQuestion(id)!);
+                    const answers = questions.map(q => q.correctAnswer.toLowerCase());
+                    expect(new Set(answers).size, template.id).toBe(answers.length);
+                    for (const question of questions) {
+                        for (const other of questions) {
+                            if (other !== question) {
+                                expect(other.question.toLowerCase(), template.id).not.toContain(question.correctAnswer.toLowerCase());
+                            }
+                        }
+                    }
                     if (level !== "all") expect(template.questionIds.every(id => bankQuestion(id)?.difficulty === level)).toBe(true);
                 }
             }

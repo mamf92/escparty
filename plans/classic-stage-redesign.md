@@ -1,18 +1,35 @@
-# Classic stage redesign
+# Encore 2027 delivery plan
 
-Tracked in issue #272.
+Tracked in #272. The first design pass is preserved in #273. This version
+takes the watch party concept into a new interface across all live routes.
 
-## Scope and implementation order
+## Implementation order
 
-1. Preserve all room state, quiz timing, routing, ratings, awards and identity contracts. No Firestore rule changes.
-2. Replace Bobby Socks' heavy phone bezel, oversized repeated disco ball and neumorphic surfaces with a responsive midnight broadcast stage. Preserve the mirrored ball as the landing signature, pink accents and opt-in Sparkle. Use the existing component primitives, semantic roles and token scopes across every production route, including TV.
-3. Improve the landing hierarchy and add a contest-entry browser with search, show selection, personal 1–12 ratings and ranking. Read existing contest documents, clearly identify the provisional fallback, and keep ratings private on-device (never party ballots).
-4. Audit roadmap: quiz engine/host, custom authoring, score sheets, live ratings, awards and party nights already exist. Add quiz library difficulty/search filters; add an explicit curated country index and Eurovision/national-selection filters to the question bank and library. Expand content separately rather than guessing country tags.
-5. Update documentation, unit and end-to-end coverage; check contrast, responsive layout and regression suite; open a reviewable PR. Do not merge without independent review.
+1. Preserve room state, quiz timing, routing, ratings, awards and identity
+   contracts. Keep the existing Firestore rules.
+2. Build the [Encore design system](../docs/design/design-system.md).
+   Introduce responsive navigation, the mirrored heart and equalizer artwork,
+   locally served fonts and common controls for phone, desktop and TV.
+   Keep the default screen quiet and let the host opt into Sparkle.
+3. Put hosting, joining and resuming a night first. Make the solo quiz,
+   contest browser and authoring flow directly accessible. Load game,
+   database and editor code when needed.
+4. Fill the remaining [roadmap](roadmap.md) gaps. Let people search the
+   lineup, score acts privately from 1 to 12 and view their ranking.
+   Add difficulty, country and contest-scope filters to the library and
+   builder. Generate rounds from the curated bank and prevent one question
+   giving away another answer.
+5. Check every shared state, including failure, retry, selection, scoring
+   and confirmation. Exercise the live host and guest paths against the
+   emulator, including tab recovery and slow connections. Review the
+   production build and open a PR for independent review.
 
 ## Acceptance
 
-- Shared primitives apply to every app screen, including loading, error, disabled, focus, selected and result states. The Fabric UI concept is intentionally isolated.
-- No simulated phone chrome on desktop, no oversized stage decoration on task screens, and no loss of keyboard, reduced-motion or forced-colour support.
-- Contest browser works without Firebase, updates when published lineups arrive, retains personal ratings per country on this device and ranks unrated entries last. It never writes to the backend.
-- Existing routes, multiplayer synchronization and host permissions remain unchanged.
+- Preserve keyboard operation, touch targets, reduced motion and forced colours.
+- Keep the wide navigation easy to reach with one hand on phones, and hide
+  it during sessions that need a guarded exit. Keep TV codes legible.
+- Use published contest documents when available. Clearly label the example
+  fallback. Keep personal ratings on the device, separate from party ballots.
+- Keep multiplayer progression, host permissions and privacy settings intact.
+  The experimental Fabric UI demo stays separate from the live screens.

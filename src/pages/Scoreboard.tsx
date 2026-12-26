@@ -118,7 +118,8 @@ const Scoreboard = () => {
         <Ground {...(sortable ? tabs.panel : {})}>
             <Pane as="ol" aria-label="Your runs">
                 {sortedScores.length === 0 ? (
-                    <Row as="li">
+                    <Row as="li" className="empty-score">
+                        <span className="art art-star" aria-hidden="true" />
                         <span className="calm-row">
                             <span>No runs yet</span>
                         </span>
@@ -171,6 +172,7 @@ const Scoreboard = () => {
                 </Ground>
             )}
             {runs}
+            {scoreHistory.length === 0 && <Ground><Pane><Control elevation="high" onClick={() => navigate("/select-difficulty")}>Play a quiz solo</Control></Pane></Ground>}
         </CalmPage>
     );
 };

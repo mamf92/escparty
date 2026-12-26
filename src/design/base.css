@@ -151,7 +151,7 @@ body {
 
 /* One focus ring everywhere, in the theme's focus colour. */
 /*
-  Focus: a pale pink ring with a dark ring either side of it, so it holds
+  Focus: a lime ring with a dark ring either side of it, so it holds
   3:1 wherever a spot of light lands. A plain element draws the dark rings
   with its box-shadow; a surface keeps its own shadow and draws the outer
   dark ring with ::after.
@@ -209,7 +209,7 @@ body {
 @media (prefers-contrast: more) {
   .esc-app .lycra,
   .esc-app .lycra-field {
-    /* In the control's own ink: dark on white and blush, white on a tile. */
+    /* In the control's own ink: dark on lime, white on a tile. */
     outline: 1px solid currentColor;
     outline-offset: -1px;
   }

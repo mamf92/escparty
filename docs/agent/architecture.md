@@ -5,8 +5,10 @@ moving files between folders.
 
 ## `src/pages/`
 
-Most screens live here: `Home.tsx` (`/`: the big disco ball, "Host a
-party", "Join a party" and a quiet "Play a quiz solo" link),
+Home exposes hosting, joining, solo play, contest entries, quiz building
+and featured rounds. ContestEntries reads the current contest and stores
+personal ratings locally. App.tsx loads gameplay, TV, room and editor
+routes on demand through React.lazy and Suspense.
 `HostParty.tsx` (`/host`: host a quiz, which opens `/multiplayer` straight
 on hosting, a scoreboard party, `/party/new`, or a party night, `/n/new`), `JoinParty.tsx` (`/join`:
 one code field that goes at the fourth letter, plus a QR scanner,
@@ -61,7 +63,7 @@ Mostly not small reusable pieces, despite the folder name:
 
 - `MobileFrame.tsx` — the responsive app shell every routed page renders inside
   (except `/fabric-ui` and the big screen), with the app bar: the brand
-  (a link home) and the Sparkle mode switch. A page with something in
+  (a link home), responsive navigation, How to play and the Sparkle switch. A page with something in
   progress (a running quiz, a room this tab is in, a quiz being built)
   registers a leave guard with `useLeaveGuard` (`src/hooks/`); the brand then
   asks first (`ConfirmLeave`, shared with `LeaveQuiz`) and runs the page's own
@@ -229,14 +231,15 @@ the local emulator only when `isDevelopmentEnvironment()` is true **and**
 The design system (rules: `docs/design/design-system.md`). `tokens.css`
 holds every colour, font, size, radius, material and shadow (Sparkle,
 via `data-theme` on `<html>`, only changes the stage); `surface.css` draws
-the surface classes as cards, buttons, tiles and the black next step;
-`stage.css` places the stage behind the page;
+the surface classes as cards, buttons, tiles and the lime primary action;
+`stage.css` places the stage behind the page. `shell.css`, `home.css` and
+`screens.css` cover responsive navigation, discovery and task layouts.
 `base.css` the page chrome classes (`esc-title`, `esc-note`, `esc-link`),
 the theme switch and the forced-colours / more-contrast rules;
 `design-system.css` imports them all once, from `main.tsx`.
 `DesignThemeProvider`/`useDesignTheme` hold the active theme,
 `ThemeSwitch` is the app bar's Sparkle mode switch, `Stage` the
-decorative disco ball and Sparkle's sequin floor (canvas and WebGL, its
+ambient Sparkle backdrop (canvas and WebGL, its
 maths in `stageLights.ts`), and `Surface.tsx` the `Ground`/`Pane`/`Control`/
 `Row`/`Field` primitives screens are built from; `useRovingTabs` wires a
 tablist of `Control`s and its tab panel.

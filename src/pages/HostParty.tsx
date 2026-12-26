@@ -13,9 +13,9 @@ const HostParty = () => {
 
   return (
     <CalmPage
-      className="calm-menu"
+      className="calm-menu host-menu"
       title="Host a party"
-      subtitle="Pick tonight's game. Your guests join with the code you get."
+      subtitle="Choose an activity and share the four-letter code with your guests."
       footer={(
         <>
           <CalmLink onClick={() => navigate("/quizzes")}>Pick or build a quiz</CalmLink>
@@ -26,17 +26,17 @@ const HostParty = () => {
         <Ground>
           <ChoiceGrid columns={1} role="group" aria-label="What to host">
             <ChoiceCard
-              title="Host a quiz"
+              className="menu-phones" title="Host a quiz"
               sub="Everyone answers on their phone, live"
               onClick={() => navigate("/multiplayer", { state: { step: "host" } })}
             />
             <ChoiceCard
-              title="Host a scoreboard"
+              className="menu-record" title="Host a scoreboard"
               sub="Rate every act together, see who called the winner"
               onClick={() => navigate("/party/new")}
             />
             <ChoiceCard
-              title="Host a party night"
+              className="menu-star" title="Host a party night"
               sub="One code all evening for quizzes and scoreboards"
               onClick={() => navigate("/n/new")}
             />

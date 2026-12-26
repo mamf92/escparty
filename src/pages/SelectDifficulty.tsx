@@ -1,3 +1,4 @@
+import { ArrowRight, Library } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { CalmLink, CalmPage } from "../components/CalmPage";
 import { Control, Ground, Pane } from "../design";
@@ -28,7 +29,7 @@ const SelectDifficulty = () => {
 
   return (
     <CalmPage
-      className="calm-menu"
+      className="calm-menu solo-menu"
       title="Pick a difficulty"
       subtitle="The classic quiz, just you. How well do you know your Eurovision?"
       footer={<CalmLink onClick={() => navigate("/")}>Back to ESCParty</CalmLink>}
@@ -36,7 +37,7 @@ const SelectDifficulty = () => {
         <>
           <Ground>
             <Pane role="group" aria-label="Difficulty">
-              {DIFFICULTIES.map(({ key, title, detail }) => (
+              {DIFFICULTIES.map(({ key, title, detail }, index) => (
                 <Control
                   key={key}
                   block
@@ -44,7 +45,7 @@ const SelectDifficulty = () => {
                   aria-describedby={`difficulty-${key}-detail`}
                   onClick={() => handleSelect(key)}
                 >
-                  <span id={`difficulty-${key}`}>{title}</span>
+                  <span className="solo-level" id={`difficulty-${key}`}><i aria-hidden="true">{Array.from({ length: 3 }, (_, n) => <b data-on={n <= index} key={n} />)}</i>{title}</span>
                   <span id={`difficulty-${key}-detail`} className="calm-sub">{detail}</span>
                 </Control>
               ))}
@@ -52,8 +53,8 @@ const SelectDifficulty = () => {
           </Ground>
           <Ground>
             <Pane>
-              <Control block onClick={() => navigate("/quizzes")}>
-                <span>Browse the quiz library</span>
+              <Control className="solo-browse" block onClick={() => navigate("/quizzes")}>
+                <span><Library aria-hidden="true" size={20} /> Browse the quiz library <ArrowRight aria-hidden="true" size={18} /></span>
                 <span className="calm-sub">Premade quizzes, and the ones you build yourself</span>
               </Control>
             </Pane>

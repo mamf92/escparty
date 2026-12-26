@@ -69,12 +69,12 @@ styled-components is for layout only. `src/test/designGuard.test.ts` fails
 `npm test` on a hex or `rgb()`/`hsl()` colour or `theme.colors` outside
 `src/design/` (and the `/fabric-ui` demo, which keeps its own palette).
 
-The language is "Midnight Stage": a midnight indigo stage, white forms and secondary actions, dark choice and information tiles, plum selection and a pink primary next step (`elevation="high"`). The disco ball is the Home signature.
+Encore uses a graphite canvas, lime primary actions, violet selected choices
+and illustrated shortcuts. Keep the wide discovery layout, compact task
+column and dedicated TV layouts consistent with the system.
 
-- **Calm** — the accessible default and landing state: a restrained stage with a still ball on Home, no motion beyond a press.
-- **Sparkle** — opt-in via the **Sparkle mode** switch: the same screens
-  on subdued ambient sequins with a turning ball on Home, animated only when the system
-  allows motion. Only the stage (`src/design/Stage.tsx`) differs.
+- **Calm** is the default, with a static mirrored heart on Home.
+- **Sparkle** adds ambient sequins. Respect reduced motion in both modes.
 
 The `escparty-calm`/`escparty-sparkle` skills describe the older lycra
 surface kept for the `/fabric-ui` demo only.

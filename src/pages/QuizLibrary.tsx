@@ -1,3 +1,4 @@
+import { Plus, Play, Users, Pencil, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CalmLink, CalmNote, CalmPage } from "../components/CalmPage";
@@ -51,6 +52,24 @@ const QuizLibrary = () => {
     const choice = visible.find(option => option.key === picked) ?? null;
     const mine = choice !== null && isCustomQuizKey(choice.key);
 
+    // A personal quiz has no country/scope metadata. The last filter a
+    // person picks wins, without silently hiding all their saved quizzes.
+    const chooseLevel = (value: string) => {
+        setLevel(value);
+        if (value === "custom") {
+            setCountry("all");
+            setScope("all");
+        }
+        setConfirming(false);
+    };
+
+    const chooseTopic = (kind: "country" | "scope", value: string) => {
+        if (kind === "country") setCountry(value);
+        else setScope(value as TopicScope);
+        if (level === "custom" && value !== "all") setLevel("all");
+        setConfirming(false);
+    };
+
     const pick = (key: string) => {
         setPicked(key);
         setConfirming(false);
@@ -81,22 +100,22 @@ const QuizLibrary = () => {
 
     return (
         <CalmPage
-            title="Quiz library"
+            className="quiz-library" title="Quiz library"
             subtitle="Pick a quiz, then play it yourself or host it for the room."
             footer={<CalmLink onClick={() => navigate("/")}>Back to ESCParty</CalmLink>}
         >
-            <Ground>
+            <Ground className="build-action">
                 <Pane>
-                    <Control onClick={() => navigate("/quizzes/new")}>Build your own quiz</Control>
+                    <Control elevation="high" onClick={() => navigate("/quizzes/new")}><Plus aria-hidden="true" size={19} />Build your own quiz</Control>
                 </Pane>
             </Ground>
 
             <Ground>
-                <Pane className="esc-filter-card">
+                <Pane className="esc-filter-card library-filter">
                     <label className="calm-label" htmlFor="quiz-search">Find a quiz</label>
                     <Field id="quiz-search" type="search" value={search} placeholder="Title or topic" onChange={event => { setSearch(event.target.value); setConfirming(false); }} />
                     <label className="calm-label" htmlFor="quiz-level">Difficulty</label>
-                    <Field as="select" id="quiz-level" value={level} onChange={event => { setLevel(event.target.value); setConfirming(false); }}>
+                    <Field as="select" id="quiz-level" value={level} onChange={event => chooseLevel(event.target.value)}>
                         <option value="all">Any difficulty</option>
                         <option value="easy">Easy</option>
                         <option value="medium">Medium</option>
@@ -104,12 +123,12 @@ const QuizLibrary = () => {
                         <option value="custom">Your quizzes</option>
                     </Field>
                     <label className="calm-label" htmlFor="quiz-country">Country</label>
-                    <Field as="select" id="quiz-country" value={country} onChange={event => { setCountry(event.target.value); if (level === "custom" && event.target.value !== "all") setLevel("all"); setConfirming(false); }}>
+                    <Field as="select" id="quiz-country" value={country} onChange={event => chooseTopic("country", event.target.value)}>
                         <option value="all">All countries</option>
                         {COUNTRY_TOPICS.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
                     </Field>
                     <label className="calm-label" htmlFor="quiz-scope">Question scope</label>
-                    <Field as="select" id="quiz-scope" value={scope} onChange={event => { setScope(event.target.value as TopicScope); setConfirming(false); }}>
+                    <Field as="select" id="quiz-scope" value={scope} onChange={event => chooseTopic("scope", event.target.value)}>
                         <option value="all">All questions</option>
                         <option value="esc">Eurovision only</option>
                         <option value="local">National selection only</option>
@@ -121,13 +140,13 @@ const QuizLibrary = () => {
                 : <CalmNote>No quizzes match your filters.</CalmNote>}
 
             {choice ? (
-                <Ground>
-                    <Pane role="group" aria-label={`What to do with ${choice.title}`}>
-                        <Control onClick={() => navigate(`/quiz/${choice.key}`, { state: { multiplayer: false } })}>
-                            Play {choice.title} solo
+                <Ground className="quiz-dock">
+                    <Pane className="is-card" role="group" aria-label={`What to do with ${choice.title}`}>
+                        <Control elevation="high" aria-label={`Play ${choice.title} solo`} onClick={() => navigate(`/quiz/${choice.key}`, { state: { multiplayer: false } })}>
+                            <Play aria-hidden="true" size={17} /> Play solo
                         </Control>
-                        <Control onClick={() => navigate("/multiplayer", { state: { quizKey: choice.key } })}>
-                            Host {choice.title} for a room
+                        <Control aria-label={`Host ${choice.title} for a room`} onClick={() => navigate("/multiplayer", { state: { quizKey: choice.key } })}>
+                            <Users aria-hidden="true" size={18} /> Host a room
                         </Control>
                         {mine ? (
                             <Control onClick={() => navigate(`/quizzes/edit/${customQuizId(choice.key)}`)}>
@@ -135,9 +154,10 @@ const QuizLibrary = () => {
                             </Control>
                         ) : (
                             <Control onClick={() => navigate("/quizzes/new", { state: { fromKey: choice.key } })}>
-                                Make my own version
+                                <Pencil aria-hidden="true" size={16}/> Make my own version
                             </Control>
                         )}
+                        {!confirming && <Control className="dismiss-choice" aria-label="Clear quiz selection" onClick={() => { setPicked(null); focusSoon(() => listRef.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')); }}><X size={18} /></Control>}
                         {mine && !confirming && (
                             <Control ref={removeRef} onClick={askToForget}>Remove from this device</Control>
                         )}

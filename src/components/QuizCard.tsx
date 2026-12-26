@@ -1,3 +1,4 @@
+import { CheckCircle2 } from "lucide-react";
 import type { Ref } from "react";
 import { ChoiceCard, ChoiceGrid, Ground } from "../design";
 import { quizLength, quizLevelWord, type QuizCardInfo } from "../utils/quizCatalog";
@@ -25,7 +26,7 @@ export const QuizCardGrid = ({ label, labelledBy, quizzes, picked, onPick, disab
     return (
         <Ground>
             <ChoiceGrid
-                ref={ref}
+                className="catalogue" ref={ref}
                 role="radiogroup"
                 aria-label={labelledBy ? undefined : label}
                 aria-labelledby={labelledBy}
@@ -39,7 +40,8 @@ export const QuizCardGrid = ({ label, labelledBy, quizzes, picked, onPick, disab
                         chosen={picked === quiz.key}
                         disabled={disabled}
                         title={quiz.title}
-                        tag={quizLevelWord(quiz)}
+                        data-level={quiz.level ?? "mine"}
+                        tag={<>{quizLevelWord(quiz)}{picked === quiz.key && <CheckCircle2 size={17} aria-hidden="true" />}</>}
                         meta={<QuizLength quiz={quiz} />}
                         sub={quiz.description}
                         onClick={() => onPick(quiz.key)}

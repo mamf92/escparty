@@ -25,3 +25,19 @@ test("country rounds can be selected with scope and difficulty", async ({ page }
     await page.getByRole("button", { name: /Play Norway · National selection solo/ }).click();
     await expect(page.getByRole("heading", { name: "What is Norway's national Eurovision selection called?" })).toBeVisible();
 });
+
+test("the library action bar follows selection and can be dismissed on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 720 });
+    await page.goto("/");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await nav.getByRole("link", { name: "Quizzes" }).click();
+    const round = page.getByRole("radio", { name: /Classic: Easy/ });
+    await round.click();
+    const clear = page.getByRole("button", { name: "Clear quiz selection" });
+    await expect(clear).toBeInViewport();
+    await clear.click();
+    await expect(round).toHaveAttribute("aria-checked", "false");
+    await expect(clear).toHaveCount(0);
+    await nav.getByRole("link", { name: "Scores" }).click();
+    await expect(page).toHaveURL(/#\/scoreboard$/);
+});

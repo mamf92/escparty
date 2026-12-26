@@ -27,7 +27,15 @@ export type TopicScope = "all" | "esc" | "local";
 export type TopicLevel = "all" | QuizDifficulty;
 const SCOPES = ["all", "esc", "local"] as const;
 const LEVELS = ["all", "easy", "medium", "hard"] as const;
-const TITLE_REVEALS_ANSWER = new Set(["w-e-03", "w-e-09", "w-e-21", "w-m-05", "w-h-18"]);
+const TITLE_REVEALS_ANSWER = new Set(["w-e-03", "w-e-09", "w-e-21", "w-m-05", "w-m-17", "w-h-18"]);
+// The builder keeps all the bank questions. In a generated round prefer
+// independent clues and avoid repeating a winner as the answer. Apply
+// exclusions after the difficulty filter so a standalone clue stays usable.
+const REVEALED_BY: Record<string, string[]> = {
+    "w-e-06": ["w-e-25", "w-h-13"], // Fairytale's violin and Rybak's record
+    "w-m-06": ["w-m-25", "w-m-24"], // Both prompts name Måns Zelmerlöw
+    "w-m-15": ["w-e-01"], // The same song and winner
+};
 const GLOBAL_ESC_IDS = ["w-e-01", "w-e-02", "w-e-04", "w-e-05", "w-e-11", "w-e-20", "w-e-24", "w-e-26", "w-m-01", "w-m-09", "w-m-12", "w-m-13", "w-m-16", "w-m-18", "w-m-20", "w-m-23", "w-h-02", "w-h-05", "w-h-06", "w-h-09", "w-h-10", "w-h-14", "w-h-19", "w-h-20"];
 const LOCAL_IDS = new Set<string>(Object.values(TOPICS).flatMap(topic => [...topic.local]));
 const difficultyOf = (id: string): QuizDifficulty => id.startsWith("w-e-") ? "easy" : id.startsWith("w-m-") ? "medium" : "hard";
@@ -49,7 +57,8 @@ export const countryTemplate = (country: string, level: TopicLevel, scope: Topic
     const source = country === "all"
         ? scope === "local" ? [...LOCAL_IDS] : GLOBAL_ESC_IDS
         : [...topic.esc, ...topic.local].filter(id => !TITLE_REVEALS_ANSWER.has(id) && !(country === "gb" && id === "w-m-07"));
-    const ids = source.filter(id => matchesCountryTopic(id, country, scope) && (level === "all" || difficultyOf(id) === level));
+    const available = source.filter(id => matchesCountryTopic(id, country, scope) && (level === "all" || difficultyOf(id) === level));
+    const ids = available.filter(id => !REVEALED_BY[id]?.some(other => available.includes(other)));
     if (ids.length === 0) return undefined;
     const avg = ids.reduce((total, id) => total + ["easy", "medium", "hard"].indexOf(difficultyOf(id)), 0) / ids.length;
     return {

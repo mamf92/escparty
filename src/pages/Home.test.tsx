@@ -9,6 +9,9 @@ const DESTINATIONS = [
   ["Join a party", "/join"],
   ["Play a quiz solo", "/select-difficulty"],
   ["Explore contest entries", "/entries"],
+  ["Build your own quiz", "/quizzes/new"],
+  ["View all", "/quizzes"],
+  ["Play Quick Fire solo, 10 questions, Easy", "/quiz/t-quick-fire"],
 ] as const;
 
 // Also a smoke test for the harness: a real page renders under the
@@ -19,9 +22,8 @@ describe("Home", () => {
   it("is the hero page: the welcome title and two ways in, on the design system", () => {
     renderWithProviders(<Home />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Welcome to ESCParty" })).toBeInTheDocument();
-    // calm-hero floats the big disco ball over the page (stage.css).
-    expect(document.querySelector(".calm-page.calm-hero")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Party night" })).toBeInTheDocument();
+    expect(screen.getByText("Eurovision 2027")).toBeInTheDocument();
     const group = screen.getByRole("group", { name: "Where to start" });
     expect(group).toHaveClass("lycra-pane");
     expect(group.closest(".calm-ground")).not.toBeNull();
@@ -33,10 +35,10 @@ describe("Home", () => {
       // Controls are direct children of their pane, with no wrappers.
       expect(button.parentElement).toBe(group);
     }
-    // Hosting is the next step: the one black button.
+    // Hosting is the next step: the primary action.
     expect(buttons.filter(button => button.classList.contains("is-high"))).toEqual([buttons[0]]);
     // Solo activities are separate choice cards, not another party action.
-    expect(screen.getByRole("button", { name: "Play a quiz solo" })).toHaveClass("esc-choice-card");
+    expect(screen.getByRole("button", { name: "Play a quiz solo" })).toHaveClass("activity");
   });
 
   it.each(DESTINATIONS)("%s goes to %s", async (label, path) => {
@@ -53,7 +55,7 @@ describe("Home", () => {
     expect(screen.getByText(`Arrived at ${path}`)).toBeInTheDocument();
   });
 
-  it("offers a white way back to the last party night, and no second black button", async () => {
+  it("offers a separate way back to the last party night", async () => {
     saveNightIdentity("ABBA", { guestId: "g1", name: "Lordi" });
     const user = userEvent.setup();
     renderWithProviders(
@@ -63,9 +65,9 @@ describe("Home", () => {
       </Routes>,
     );
     const buttons = within(screen.getByRole("group", { name: "Where to start" })).getAllByRole("button");
-    expect(buttons.map(button => button.textContent)).toEqual(["Host a party", "Join a party", "Back to your party night"]);
+    expect(buttons.map(button => button.textContent)).toEqual(["Host a party", "Join a party"]);
     expect(buttons.filter(button => button.classList.contains("is-high"))).toHaveLength(1);
-    await user.click(buttons[2]);
+    await user.click(screen.getByRole("button", { name: "Back to your party night" }));
     expect(screen.getByText("Arrived at the night")).toBeInTheDocument();
   });
 });

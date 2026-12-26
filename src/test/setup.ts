@@ -9,7 +9,13 @@
 //     unmount has to be wired manually or one test's DOM leaks into the next.
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
+
+// Rendering a lazy route can pull in the Firestore client through a transitive
+// import. Unit tests must never initialise a real app or use developer credentials.
+// Suites that exercise database calls supply their own Firestore doubles.
+// Playwright exercises the real SDK against the local emulator separately.
+vi.mock("../firebase", () => ({ db: {} }));
 
 afterEach(() => {
   cleanup();

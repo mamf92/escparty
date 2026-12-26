@@ -19,10 +19,13 @@
     "test:e2e": "npx -y firebase-tools@15.31.0 emulators:exec --only firestore --project demo-escparty \"playwright test\""
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.0",
     "@react-three/fiber": "^9.8.2",
     "firebase": "^13.5.0",
     "jsqr": "^1.4.0",
     "leva": "^0.10.1",
+    "lucide-react": "^1.96.0",
     "qrcode": "^1.5.4",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",

@@ -22,15 +22,15 @@ describe("CalmPage", () => {
     expect(container.querySelectorAll("p")).toHaveLength(0);
   });
 
-  it("puts the actions after the content and before the footer, in the bottom-sticking area", () => {
+  it("puts the actions after the content and before the footer, in the main landmark", () => {
     const { container } = renderWithProviders(
       <CalmPage title="Home" actions={<button>Host a party</button>} footer={<span>footer</span>}>
         <p>content</p>
       </CalmPage>,
     );
-    const actions = container.querySelector(".calm-actions")!;
+    const actions = container.querySelector<HTMLElement>(".calm-actions")!;
     expect(actions).toContainElement(screen.getByRole("button", { name: "Host a party" }));
-    expect(getComputedStyle(actions).marginTop).toBe("auto");
+    expect(screen.getByRole("main")).toContainElement(actions);
     const order = [screen.getByText("content"), actions, container.querySelector("footer")!];
     order.slice(1).forEach((node, i) => {
       expect(order[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

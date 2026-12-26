@@ -10,7 +10,7 @@
 
 ## [Unreleased]
 ### Changed
-- Midnight Stage redesign: responsive app shell, compact page headers, pink primary actions, indigo choices, flatter form surfaces and subdued Sparkle stage across all production screens; Home retains the disco ball.
+- Rebuilt the interface for 2027 with responsive navigation, original mirrored heart artwork, shared controls for phone and TV, a quiz action bar and progress indicators. Load gameplay and room code on demand.
 - Added contest entry browsing, private personal ratings and rankings; added search, difficulty and country/scope rounds to the quiz library and country/scope filters to the question bank. No Firestore rule changes.
 ### Added
 - Quiz rooms expire like parties and nights (#248): `createRoom` and `createNightRoom` stamp `expireAt` 30 days out (`ROOM_LIFETIME_DAYS`) for the Firestore TTL policy, which the owner turned on 2026-10-22. **`firestore.rules` change:** a new room may carry `expireAt` in the same 1-60 day window as parties (`isExpiryInWindow`), and no update may set or move it; rooms made before this keep none and are kept. Since an expired room's code can be drawn again, Join and the multiplayer lobby's rejoin offer only treat a room as this device's when its stored player is in it. A device whose clock is so far off that the rules refuse its `expireAt` still hosts: the room is written once more without one. Every `expireAt` now comes from one `expiryFromNow` (`src/utils/expiry.ts`). Verify case 1b (2026-10-22)

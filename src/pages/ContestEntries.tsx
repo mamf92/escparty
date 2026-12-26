@@ -47,7 +47,7 @@ const ContestEntries = () => {
             footer={<CalmLink onClick={() => navigate("/")}>Back to ESCParty</CalmLink>}
         >
             <Ground>
-                <Pane className="esc-filter-card">
+                <Pane className="esc-filter-card entries-filter">
                     <label className="calm-label" htmlFor="contest-show">Show</label>
                     <Field as="select" id="contest-show" value={showId} onChange={event => {
                         setPublished(null);
@@ -72,18 +72,21 @@ const ContestEntries = () => {
                 </Pane>
             </Ground>
             <h2 className="esc-section">{lineup.title}</h2>
+            <progress className="round-progress" aria-label="Rating progress" max={lineup.acts.length || 1} value={rated} />
             <CalmNote role="status">{rated} of {lineup.acts.length} rated · {entries.length} shown · 1–12 points</CalmNote>
             {!saved && <CalmNote role="alert">Your device couldn't save the ratings. They're available until you leave this page.</CalmNote>}
             {entries.length === 0 ? <CalmNote>No entries match your search.</CalmNote> : (
                 <Ground>
-                    <Pane as="ol" aria-label="Contest entries">
+                    <Pane as="ol" className="entry-list" aria-label="Contest entries">
                         {entries.map(act => (
                             <Row as="li" key={act.id}>
-                                <span className="calm-row">
-                                    <strong>{act.flag} {act.country}</strong>
-                                    <span className="calm-sub">{order === "show" ? lineup.acts.indexOf(act) + 1 : ratings[act.id] === undefined ? "Unrated" : `${ratings[act.id]} pts`}</span>
+                                <span className="act-details">
+                                    <span className="calm-row">
+                                        <strong>{act.flag} {act.country}</strong>
+                                        <span className="calm-sub">{order === "show" ? lineup.acts.indexOf(act) + 1 : ratings[act.id] === undefined ? "Unrated" : `${ratings[act.id]} pts`}</span>
+                                    </span>
+                                    <span className="calm-sub">{act.artist === "To be announced" && act.song === "To be announced" ? "Artist and song to be announced" : `${act.artist} · ${act.song}`}</span>
                                 </span>
-                                <span className="calm-sub">{act.artist === "To be announced" && act.song === "To be announced" ? "Artist and song to be announced" : `${act.artist} · ${act.song}`}</span>
                                 <Stepper label={`Rating for ${act.country}`} value={ratings[act.id]} max={12} onChange={value => rate(act.id, value)} />
                                 {ratings[act.id] !== undefined && <CalmLink aria-label={`Clear rating for ${act.country}`} onClick={() => rate(act.id)}>Clear rating</CalmLink>}
                             </Row>

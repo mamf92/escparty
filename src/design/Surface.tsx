@@ -5,14 +5,14 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
  * "Materials" and "Components"):
  *
  *   <Ground>            a section of the page, layout only (.calm-ground)
- *     <Pane>            a stack, or a white card when it holds a Field (.lycra-pane)
- *       <Control />     a button, always a <button> (.lycra): white for an
- *                       action, a dark tile for a choice, pink for the next step
+ *     <Pane>            a stack, or a graphite card when it holds a Field (.lycra-pane)
+ *       <Control />     a button, always a <button> (.lycra): slate for an
+ *                       action, a dark tile for a choice, lime for the next step
  *       <Row />         a dark tile of information, not a control (.lycra.is-static)
- *       <Field />       a blush well on a card: input, select or textarea (.lycra-field)
+ *       <Field />       a slate well on a card: input, select or textarea (.lycra-field)
  *
  * These render the classes and nothing else: no wrapper elements, so
- * controls stay direct siblings and the neighbour tug keeps working.
+ * controls stay direct siblings for layout and keyboard navigation.
  */
 
 import { cx } from "./cx";
@@ -36,14 +36,14 @@ export const Pane = ({ as: Tag = "div", layout = "stack", className, ...props }:
 };
 
 type ControlProps = ComponentPropsWithRef<"button"> & {
-  /** Chosen turns plum: the answer or option someone picked. */
+  /** Chosen turns violet: the answer or option someone picked. */
   chosen?: boolean;
   /** A row with a title and detail under it, left aligned. */
   block?: boolean;
   /**
-   * `high` is the pink button: the screen's one next step
+   * `high` is the lime button: the screen's one next step
    * (design-system.md, "Page anatomy"). It still answers hover and press,
-   * and `chosen` wins over it: a chosen control stays pink.
+   * and `chosen` wins over it: a chosen control stays violet.
    */
   elevation?: "high" | "rest";
 };
@@ -66,7 +66,7 @@ type RowProps = {
   /** `li` inside a list pane (`<Pane as="ol">`), `div` anywhere else. */
   as?: "li" | "div";
   /**
-   * Its rank: `high` is the white proud row (first place, your own row),
+   * Its rank: `high` is the highlighted row (first place, your own row),
    * `low` a sunk tile (the bottom of a ladder).
    */
   elevation?: "high" | "rest" | "low";
