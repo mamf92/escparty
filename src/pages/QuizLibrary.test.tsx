@@ -33,6 +33,38 @@ describe("QuizLibrary", () => {
     expect(screen.getByText("Pick a quiz above to play or host it.")).toBeInTheDocument();
   });
 
+  it("filters by difficulty, country and local selection, then plays the deterministic round", async () => {
+    const user = userEvent.setup();
+    renderLibrary();
+    await user.selectOptions(screen.getByLabelText("Difficulty"), "hard");
+    expect(screen.queryByRole("radio", { name: /Classic: Easy/ })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Country"), "no");
+    await user.selectOptions(screen.getByLabelText("Difficulty"), "all");
+    await user.selectOptions(screen.getByLabelText("Question scope"), "local");
+    const quiz = screen.getByRole("radio", { name: /Norway · National selection/ });
+    await user.click(quiz);
+    await user.click(screen.getByRole("button", { name: /Play Norway · National selection solo/ }));
+    expect(screen.getByText('at /quiz/t-country-no-all-local with {"multiplayer":false}')).toBeInTheDocument();
+  });
+
+  it("switches between personal quizzes and curated filters in either direction", async () => {
+    saveOne();
+    const user = userEvent.setup();
+    renderLibrary();
+    const country = screen.getByLabelText("Country");
+    const level = screen.getByLabelText("Difficulty");
+    const scope = screen.getByLabelText("Question scope");
+    await user.selectOptions(country, "no");
+    await user.selectOptions(scope, "local");
+    await user.selectOptions(level, "custom");
+    expect(country).toHaveValue("all");
+    expect(scope).toHaveValue("all");
+    expect(screen.getByRole("radio", { name: /Jedward's Revenge/ })).toBeVisible();
+    await user.selectOptions(scope, "esc");
+    expect(level).toHaveValue("all");
+    expect(screen.getByRole("radio", { name: /Eurovision only/ })).toBeVisible();
+  });
+
   it("plays the picked quiz solo", async () => {
     const user = userEvent.setup();
     renderLibrary();

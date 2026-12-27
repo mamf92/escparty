@@ -30,7 +30,7 @@ export const QuestionPane = ({ question, options, picked, correctAnswer, settled
     <h2 className="esc-heading" ref={headingRef} tabIndex={-1}>{question}</h2>
     <Ground>
       <Pane role="group" aria-label="Answers">
-        {options.map(option => {
+        {options.map((option, index) => {
           const isPicked = picked === option;
           const showMarkers = settled && revealed;
           const locked = settled && !revealed;
@@ -50,7 +50,8 @@ export const QuestionPane = ({ question, options, picked, correctAnswer, settled
               onClick={() => onPick(option)}
             >
               {marker && <Marker kind={marker} />}
-              {option}
+              <span className="answer-key" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+              <span>{option}</span>
             </Control>
           );
         })}

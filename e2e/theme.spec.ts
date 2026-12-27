@@ -13,10 +13,10 @@ import { answerOptions, hostNight, hostParty, joinNightAs, joinParty, rateActs }
  *
  *   - no frames: nothing on the surface draws a border; the ground is
  *     layout only, and a pane is either layout only or, when it holds a
- *     field, a white card;
- *   - an action at rest is a white button (a blush one on a card) lifted by
+ *     field, a graphite card;
+ *   - an action at rest is a raised button lifted by
  *     a shadow, a choice at rest is a dark tile, and a chosen one is the
- *     hot pink accent;
+ *     violet accent;
  *   - at most four text sizes on a surface;
  *   - nothing moves with reduced motion;
  *   - the check and cross colours stay a small share of the surface.
@@ -30,10 +30,11 @@ import { answerOptions, hostNight, hostParty, joinNightAs, joinParty, rateActs }
 const MARKS = /rgba?\((107, 227, 154|255, 138, 149|15, 106, 54|179, 18, 42)[,)]/.source;
 
 // The surface's materials, as the browser reports them.
+const SECONDARY = "rgb(48, 47, 58)";
 const WHITE = "rgb(255, 255, 255)";
-const BLUSH = "rgb(246, 226, 238)";
-const TILE = "rgba(58, 10, 38, 0.9)";
-const ACCENT = "rgb(224, 23, 126)";
+const BLUSH = "rgb(48, 47, 60)";
+const TILE = "rgb(31, 30, 39)";
+const ACCENT = "rgb(113, 68, 206)";
 
 const measure = (page: Page) => page.evaluate((marksSource) => {
     const marks = new RegExp(marksSource);
@@ -61,8 +62,8 @@ const measure = (page: Page) => page.evaluate((marksSource) => {
             const style = getComputedStyle(el);
             const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none" || style.boxShadow !== "none";
             const card = el.matches(".is-card, :has(.lycra-field)");
-            if (filled && !(card && style.backgroundColor === "rgb(255, 255, 255)")) framed.push(`${describe(el)} (filled)`);
-            if (card && style.backgroundColor !== "rgb(255, 255, 255)") framed.push(`${describe(el)} (a card that isn't white)`);
+            if (filled && !(card && style.backgroundColor === "rgb(29, 28, 36)")) framed.push(`${describe(el)} (filled)`);
+            if (card && style.backgroundColor !== "rgb(29, 28, 36)") framed.push(`${describe(el)} (wrong panel material)`);
         }
     }
 
@@ -98,6 +99,14 @@ const measure = (page: Page) => page.evaluate((marksSource) => {
         for (const el of ground.querySelectorAll<HTMLElement>("*")) {
             const style = getComputedStyle(el);
             if ([style.backgroundColor, style.color, style.fill, style.stroke].some(value => marks.test(value))) {
+                // A glyph is a span containing SVG and paths of the same colour.
+                // Count its occupied area once, rather than counting overlapping
+                // descendants as separate painted surfaces.
+                const parent = el.parentElement;
+                if (parent && inGround(parent)) {
+                    const parentStyle = getComputedStyle(parent);
+                    if ([parentStyle.backgroundColor, parentStyle.color, parentStyle.fill, parentStyle.stroke].some(value => marks.test(value))) continue;
+                }
                 const r = el.getBoundingClientRect();
                 markArea += r.width * r.height;
             }
@@ -128,11 +137,11 @@ const judge = async (page: Page, name: string) => {
     expect(m.framed, `${name}: nothing on the surface has a frame`).toEqual([]);
     expect(m.sizes.length, `${name}: at most four text sizes (${m.sizes})`).toBeLessThanOrEqual(4);
     if (m.action) {
-        expect([WHITE, BLUSH], `${name}: an action is a white button, or blush on a card`).toContain(m.action.background);
+        expect([SECONDARY, WHITE, BLUSH], `${name}: an action uses a secondary material`).toContain(m.action.background);
         expect(m.action.lifted, `${name}: an action stands off its surface`).toBe(true);
     }
     if (m.pick) expect(m.pick, `${name}: a choice on the stage is a dark tile`).toBe(TILE);
-    if (m.chosen) expect(m.chosen, `${name}: a chosen control is the pink accent`).toBe(ACCENT);
+    if (m.chosen) expect(m.chosen, `${name}: a chosen control is the violet accent`).toBe(ACCENT);
     expect(m.transforms.filter(t => t !== "none"), `${name}: nothing moves with reduced motion`).toEqual([]);
     expect(m.markPct, `${name}: check and cross stay a small share`).toBeLessThan(2);
 };
@@ -281,23 +290,27 @@ test("the home screen follows the surface rules, and re-skins in Sparkle", async
     await expect(page.getByRole("button", { name: "Join a party" })).toBeVisible();
     await judge(page, "home");
 
-    // Home re-skins with the switch like every other screen: no photo, no own colours.
+    // Home re-skins with the switch like every other screen: same hierarchy and artwork.
     await page.getByRole("switch", { name: "Sparkle mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sparkle");
     // Sparkle only changes the stage: the sequin floor appears behind the
-    // ball, and the two ways in stay the same buttons.
+    // artwork, and the two ways in stay the same buttons.
     await expect(page.locator(".esc-stage .esc-stage-sequins")).toHaveCount(1);
     await judge(page, "home-sparkle");
-    const controls = page.locator(".calm-ground button.lycra");
+    const controls = page.getByRole("group", { name: "Where to start" }).getByRole("button");
     await expect(controls).toHaveCount(2);
-    await expect(controls.first()).toHaveCSS("background-color", "rgb(20, 8, 16)");
+    await expect(controls.first()).toHaveCSS("background-color", "rgb(215, 252, 98)");
     await expect(controls.nth(1)).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
-    // Home floats the big ball, and the title still clears it.
-    const ball = await page.locator(".esc-stage-ball").boundingBox();
-    const title = await page.getByRole("heading", { level: 1 }).boundingBox();
-    expect(ball && title && ball.width).toBeGreaterThan(140);
-    expect(ball && title && title.y).toBeGreaterThanOrEqual((ball?.y ?? 0) + (ball?.width ?? 0));
+    const art = page.locator(".home-art");
+    await expect(art).toBeVisible();
+    expect(await art.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(1000);
+    await expect(page.getByRole("heading", { name: "Party night" })).toBeVisible();
+    await page.getByRole("button", { name: "How to play" }).click();
+    await expect(page.getByRole("dialog", { name: "How to play" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "How to play" })).toBeFocused();
     await page.context().close();
 });
 
@@ -349,13 +362,13 @@ test("the solo scoreboard follows the surface rules", async ({ browser }) => {
     await expect(page.getByRole("tab", { name: "Score" })).toHaveAttribute("aria-selected", "true");
     await judge(page, "solo-scoreboard");
 
-    // The best run stands proud, a white row among dark tiles, in both themes.
+    // The best run stands proud, a highlighted row among dark tiles, in both themes.
     const best = page.getByRole("list", { name: "Your runs" }).getByRole("listitem").first();
     await expect(best).toHaveClass(/is-high/);
-    await expect(best).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(best).toHaveCSS("background-color", SECONDARY);
     await page.getByRole("switch", { name: "Sparkle mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sparkle");
-    await expect(best).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(best).toHaveCSS("background-color", SECONDARY);
 
     await page.context().close();
 });

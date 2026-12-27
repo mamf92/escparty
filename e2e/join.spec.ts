@@ -31,6 +31,20 @@ test("Join a party joins a quiz room from its code", async ({ browser }) => {
     await guest.getByLabel("Party code").pressSequentially(code!);
     await expect(guest).toHaveURL(/#\/lobby$/);
     await expect(guest.getByRole("button", { name: "I'm ready" })).toBeVisible();
+
+    // Closing a tab should offer the same contestant a way back in.
+    const identity = await guest.evaluate(() => [localStorage.getItem("playerId"), localStorage.getItem("playerName")]);
+    expect(identity.every(Boolean)).toBe(true);
+    const device = guest.context();
+    await guest.close();
+    const returning = await device.newPage();
+    await returning.goto(`/#/join/${code}`);
+    const rejoin = returning.getByRole("button", { name: /^Rejoin as / });
+    await expect(rejoin).toBeFocused();
+    await rejoin.press("Enter");
+    await expect(returning).toHaveURL(/#\/lobby$/);
+    await expect(returning.getByRole("button", { name: "I'm ready" })).toBeVisible();
+    expect(await returning.evaluate(() => [localStorage.getItem("playerId"), localStorage.getItem("playerName")])).toEqual(identity);
 });
 
 test("The green room's QR link joins the room", async ({ browser }) => {

@@ -39,3 +39,12 @@
 .esc-app .esc-choice-title {
   font-weight: 700;
 }
+
+.esc-app .lycra.esc-choice-card {
+  padding: var(--esc-space-4);
+  gap: var(--esc-space-2);
+}
+
+.esc-app .esc-choice-tag {
+  letter-spacing: 0.045em;
+}

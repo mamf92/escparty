@@ -165,26 +165,84 @@
   }
 }
 
-/*
-  The page's header shrinks on this screen: a smaller ball hangs over a
-  smaller title, so the clock and the answers get the room (stage.css
-  sizes the header's clearance from the ball, as it does for Home).
-*/
-.esc-app:has(.calm-page.quiz-screen) {
-  --esc-ball-size: 48px;
+/* Timed questions stay compact. The ring shows elapsed time while its
+   number uses the game's traditional Eurovision points countdown. */
+.esc-app .quiz-screen { gap: .75rem; }
+.esc-app .quiz-screen .esc-title { color: var(--esc-lilac); font-size: 1.15rem; }
+.quiz-screen .quiz-head { gap: .65rem; }
+.esc-app .quiz-screen .quiz-points-badge {
+  flex-direction: row;
+  align-items: center;
+  gap: .5rem;
+  padding: .3rem .9rem;
+  min-height: 2rem;
+  border-radius: 30px;
 }
-
-@supports (width: 1cqw) {
-  .esc-app:has(.calm-page.quiz-screen) {
-    --esc-ball-size: clamp(44px, 13cqw, 84px);
-  }
+.esc-app .quiz-points-badge .esc-badge-label { margin: 0; }
+.esc-app .quiz-points-badge .esc-badge-value { font-size: 1.2rem; }
+.quiz-clock {
+  --clock-ink: var(--esc-primary);
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  font-size: 2.45rem;
+  font-weight: 750;
 }
-
+.quiz-clock[data-urgent="true"] { --clock-ink: var(--esc-pink); }
+.quiz-clock span {
+  width: 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--esc-bg);
+}
 .quiz-screen .esc-heading {
-  line-height: 1.25;
+  text-wrap: balance;
+  font: 730 clamp(1.45rem, 3.2vw, 2rem)/1.15 var(--esc-font-display);
+  letter-spacing: 0;
+  margin-bottom: .6rem;
 }
-
-/* Four answers close together, so all of them fit above the way out. */
-.quiz-screen .lycra-pane {
-  --esc-pane-gap: var(--esc-space-2);
+.esc-app .quiz-screen .lycra-pane[aria-label="Answers"] { gap: .65rem; }
+.esc-app .quiz-screen .lycra[aria-pressed] {
+  display: grid;
+  grid-template-columns: 2rem minmax(0,1fr);
+  gap: .85rem;
+  padding: .85rem 2.8rem .85rem 1rem;
+  text-align: left;
+  font-weight: 650;
+}
+.answer-key {
+  display: grid;
+  place-items: center;
+  background: var(--esc-button-hover);
+  color: var(--esc-ink);
+  height: 2rem;
+  border-radius: 10px;
+  font-size: .9rem;
+  font-weight: 750;
+}
+.esc-app .quiz-screen .lycra.is-marked.is-high .answer-key { background: var(--esc-primary); color: var(--esc-on-primary); }
+.esc-app .quiz-screen .lycra.is-marked.is-low .answer-key { background: var(--esc-pink); color: var(--esc-on-primary); }
+.esc-app .quiz-screen .lycra.is-marked.is-high:disabled { box-shadow: inset 0 0 0 2px var(--esc-primary); }
+.esc-app .quiz-screen .lycra.is-marked.is-low:disabled { box-shadow: inset 0 0 0 2px var(--esc-pink); }
+.quiz-count { font-size: 1rem; }
+.quiz-burst-big { font-weight: 780; }
+.quiz-burst.is-right .quiz-burst-big { color: var(--esc-primary); }
+.quiz-burst.is-wrong .quiz-burst-big { color: var(--esc-pink); }
+@media (min-width: 760px) {
+  .esc-app .quiz-screen .lycra-pane[aria-label="Answers"] { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; }
+  .esc-app .quiz-screen .lycra[aria-pressed] { min-height: 95px; }
+}
+@media (max-height: 710px) {
+  .encore[data-view="quiz"] .esc-content { padding: .65rem 0; }
+  .esc-app .quiz-screen, .quiz-screen .quiz-head, .esc-app .quiz-screen .lycra-pane[aria-label="Answers"] { gap: .4rem; }
+  .quiz-clock { width: 56px; height: 56px; font-size: 1.9rem; }
+  .quiz-clock span { width: 49px; height: 49px; }
+  .quiz-screen .esc-heading { font-size: 1.2rem; margin-bottom: .2rem; }
+  .quiz-slot { min-height: 4.65rem; }
+  .quiz-burst-big { font-size: 2.15rem; }
+  .esc-app .quiz-screen .lycra[aria-pressed] { padding-block: .5rem; }
 }

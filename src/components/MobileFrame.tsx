@@ -1,25 +1,41 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import styled from 'styled-components';
-import { Stage, ThemeSwitch } from '../design';
-import { ConfirmLeave } from './ConfirmLeave';
-import { LeaveGuardContext, type LeaveGuard } from '../hooks/useLeaveGuard';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { CircleHelp, Disc3, House, Library, Trophy, X, QrCode, MicVocal, Star } from "lucide-react";
+import { Stage, ThemeSwitch } from "../design";
+import { ConfirmLeave } from "./ConfirmLeave";
+import { LeaveGuardContext, type LeaveGuard } from "../hooks/useLeaveGuard";
 
-interface MobileFrameProps {
-  children: React.ReactNode;
+const sections = [
+  { to: "/", label: "Home", icon: House },
+  { to: "/quizzes", label: "Quizzes", icon: Library },
+  { to: "/entries", label: "Entries", icon: Disc3 },
+  { to: "/scoreboard", label: "Scores", icon: Trophy },
+];
+
+function Help() {
+  const panel = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button className="encore-icon" type="button" aria-label="How to play" aria-haspopup="dialog"
+        onClick={() => panel.current?.showModal()}>
+        <CircleHelp size={21} />
+      </button>
+      <dialog className="encore-help" ref={panel} aria-labelledby="help-title">
+        <div className="encore-line">
+          <h2 className="esc-title" id="help-title">How to play</h2>
+          <button type="button" className="encore-icon" aria-label="Close" onClick={() => panel.current?.close()}><X /></button>
+        </div>
+        <div><MicVocal /><p><strong>Host a party</strong>Choose a live quiz, a group scoreboard or a party night to run both with one code.</p></div>
+        <div><QrCode /><p><strong>Join on your phone</strong>Enter the host’s four letters or scan their QR code. Each player needs their own device.</p></div>
+        <div><Star /><p><strong>Play on your own</strong>Try a timed quiz or rate the songs in Entries. Your solo scores and personal song rankings stay on this device.</p></div>
+      </dialog>
+    </>
+  );
 }
 
-/**
- * The phone-frame chrome every app screen sits in (docs/design/design-system.md,
- * "Page anatomy"): a bezel on wide screens, full bleed on a phone, and the
- * app bar with the brand and the theme switch. The brand is a link home. A
- * page with something in progress registers a leave guard
- * (`useLeaveGuard`); then the brand asks first, with the same stay-or-leave
- * choice as `LeaveQuiz`, and runs the page's own `onLeave`. With no guard it
- * simply goes home. The stage (the disco ball, and Sparkle's sequins) sits
- * behind the scrolling content, fixed to the screen.
- */
-const MobileFrame: React.FC<MobileFrameProps> = ({ children }) => {
+/** Browse pages share destinations. In a room or editor the brand is the
+ * sole exit in the header, so the active page always owns its cleanup. */
+export default function MobileFrame({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [guard, setGuardState] = useState<LeaveGuard | null>(null);
@@ -27,194 +43,59 @@ const MobileFrame: React.FC<MobileFrameProps> = ({ children }) => {
   const guardState = useMemo(() => ({ guard, setGuard }), [guard, setGuard]);
   const [asking, setAsking] = useState(false);
   const brandRef = useRef<HTMLAnchorElement>(null);
-
-  // A new screen answers the question (state reset while rendering, the
-  // documented way to reset it when an input changes).
+  const scroll = useRef<HTMLDivElement>(null);
   const [askedAt, setAskedAt] = useState(pathname);
   if (askedAt !== pathname) {
     setAskedAt(pathname);
     setAsking(false);
   }
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [pathname]);
 
-  const goHome = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (!guard) return;
-    event.preventDefault();
-    setAsking(true);
-  };
-
-  // Focus goes back to the brand only when the user chose to stay, not when
-  // the question closes because the screen changed.
-  const stay = () => {
-    setAsking(false);
-    brandRef.current?.focus();
-  };
-
-  const leave = () => {
-    setAsking(false);
-    if (guard) guard.onLeave();
-    else navigate("/");
-  };
+  const browse = !guard && (sections.some(item => item.to === pathname)
+    || ["/host", "/join", "/select-difficulty", "/party"].includes(pathname));
+  const wide = ["/", "/quizzes", "/entries", "/host", "/select-difficulty"].includes(pathname);
 
   return (
     <LeaveGuardContext.Provider value={guardState}>
-    <FrameContainer>
-      <PhoneFrame>
-        <PhoneScreen className="esc-app">
-          <Stage />
-          <Scroller>
-            <AppBar>
-              <Brand ref={brandRef} to="/" className="esc-title-text" onClick={goHome}>ESCParty</Brand>
+      <div className="esc-app encore" data-browse={browse} data-view={pathname.split("/")[1] || "home"}>
+        <Stage />
+        <header className="encore-bar">
+          <div className="encore-bar-inner">
+            <Link ref={brandRef} to="/" className="encore-logo" onClick={event => {
+              if (guard) { event.preventDefault(); setAsking(true); }
+            }}>
+              <span aria-hidden="true" className="encore-wave">{[12, 21, 26, 22, 27, 21, 12].map((h,i) =>
+                <i key={i} style={{ height: h }} />)}</span>ESCParty
+            </Link>
+            {browse && <nav aria-label="Main" className="encore-nav">
+              {sections.map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={to} end><Icon size={19} aria-hidden="true" />{label}</NavLink>
+              ))}
+            </nav>}
+            <div className="encore-tools">
               <ThemeSwitch />
-            </AppBar>
-            <ContentConstraint className="esc-content">
-              {asking && guard && (
-                <Asking
-                  prompt={guard.message}
-                  stayLabel="Stay here"
-                  leaveLabel="Go to ESCParty"
-                  onStay={stay}
-                  onLeave={leave}
-                />
-              )}
-              {children}
-            </ContentConstraint>
-          </Scroller>
-        </PhoneScreen>
-        <PhoneButton />
-      </PhoneFrame>
-    </FrameContainer>
+              <Help />
+            </div>
+          </div>
+        </header>
+        <div className="encore-scroll" ref={scroll}>
+          <div className="esc-content" data-wide={wide}>
+            {asking && guard && (
+              <ConfirmLeave
+                className="encore-guard"
+                prompt={guard.message}
+                stayLabel="Stay here"
+                leaveLabel="Go to ESCParty"
+                onStay={() => { setAsking(false); brandRef.current?.focus(); }}
+                onLeave={() => { setAsking(false); if (guard) guard.onLeave(); else navigate("/"); }}
+              />
+            )}
+            {children}
+          </div>
+        </div>
+      </div>
     </LeaveGuardContext.Provider>
   );
-};
-
-export default MobileFrame;
-
-// Styled Components
-const FrameContainer = styled.div`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  height: 100%;
-  padding: 20px;
-  background: var(--esc-backdrop);
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-
-  @media (max-width: 768px) {
-    padding: 0;
-    position: relative;
-    height: 100vh;
-    height: 100dvh;
-  }
-`;
-
-const PhoneFrame = styled.div`
-  position: relative;
-  width: 375px;
-  max-width: 100%;
-  height: 80vh;
-  max-height: 812px;
-  background-color: var(--esc-frame);
-  border-radius: 40px;
-  box-shadow: 0 0 0 10px var(--esc-bezel), 0 0 30px var(--esc-frame-glow);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px 10px;
-
-  @media (max-width: 768px) {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 0;
-  }
-`;
-
-const PhoneScreen = styled.div`
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--esc-screen);
-  border-radius: 30px;
-  position: relative;
-
-  @media (max-width: 768px) {
-    border-radius: 0;
-  }
-`;
-
-// The content scrolls over the screen's background and its stars.
-const Scroller = styled.div`
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
-`;
-
-// Above the wait's scrim (Loader.tsx), so the theme switch stays usable.
-const AppBar = styled.header`
-  position: relative;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--esc-space-3);
-  padding: var(--esc-space-2) var(--esc-space-4) 0;
-`;
-
-// Above the page it interrupts, as wide as the page.
-const Asking = styled(ConfirmLeave)`
-  padding-top: var(--esc-space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--esc-space-3);
-`;
-
-const Brand = styled(Link)`
-  display: inline-flex;
-  text-decoration: none;
-  align-items: center;
-  min-height: 44px;
-  font-family: var(--esc-font-display);
-  font-size: var(--esc-text-control);
-  font-weight: 400;
-  letter-spacing: var(--esc-title-tracking);
-  text-transform: uppercase;
-  color: var(--esc-title);
-`;
-
-const ContentConstraint = styled.div`
-  width: 100%;
-  max-width: 355px;
-  margin: 0 auto;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: var(--esc-space-2) var(--esc-space-3) var(--esc-space-4);
-
-  @media (max-width: 768px) {
-    max-width: 100%;
-  }
-`;
-
-const PhoneButton = styled.div`
-  position: absolute;
-  width: 40px;
-  height: 5px;
-  background-color: var(--esc-home-bar);
-  border-radius: 3px;
-  bottom: 10px;
-
-  @media (max-width: 768px) {
-    display: none;
-  }
-`;
+}

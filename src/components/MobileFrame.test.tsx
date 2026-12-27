@@ -27,7 +27,7 @@ const renderBusy = (onLeave = vi.fn()) => {
 };
 
 describe("MobileFrame", () => {
-  it("renders the page inside the phone frame", () => {
+  it("renders the page inside the responsive shell", () => {
     renderWithProviders(<MobileFrame><p>Douze points</p></MobileFrame>);
     expect(screen.getByText("Douze points")).toBeInTheDocument();
   });
@@ -68,6 +68,20 @@ describe("MobileFrame", () => {
     expect(screen.getByRole("link", { name: "ESCParty" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "Move on" })).toBeInTheDocument();
     expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("links to discovery and history without bypassing a leave guard", async () => {
+    const { unmount } = renderWithProviders(<MobileFrame><Here /></MobileFrame>);
+    const user = userEvent.setup();
+    for (const [label, path] of [["Quizzes", "/quizzes"], ["Scores", "/scoreboard"], ["Entries", "/entries"], ["Home", "/"]]) {
+      const link = screen.getByRole("link", { name: label });
+      await user.click(link);
+      expect(screen.getByText("at " + path)).toBeInTheDocument();
+      expect(link).toHaveAttribute("aria-current", "page");
+    }
+    unmount();
+    renderWithProviders(<MobileFrame><Busy onLeave={vi.fn()} /></MobileFrame>);
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
   it("runs the page's own leave, not a bare navigation, once confirmed", async () => {

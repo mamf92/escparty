@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
  * The design system's contrast floor (docs/design/design-system.md,
  * "Accessibility"), checked against the token values themselves so a colour
  * change can't quietly break it: text 4.5:1, markers and focus 3:1, on every
- * material it can sit on (the stage, a dark tile, a white button or card, a
- * blush control, the black button and a chosen pink one).
+ * material it can sit on (the stage, a dark tile, a card, a field, a
+ * primary action, a pastel activity or a selected answer).
  */
 const here = __dirname.replace(/\\/g, "/");
 const tokens = readFileSync(posix.join(here, "tokens.css"), "utf8");
@@ -94,10 +94,11 @@ describe("design token contrast", () => {
     }
   });
 
-  it("stage text keeps a solid outline in the halo colour in both themes", () => {
+  it("Calm uses clear type and Sparkle keeps the outline in the halo colour", () => {
     // Unblurred copies a pixel out on all four diagonals: every glyph edge
     // meets the halo, so the ink-on-halo ratio above is the one a reader gets.
-    for (const css of [calm, glam]) {
+    expect(calm).toContain("--esc-stage-text-shadow: none;");
+    for (const css of [glam]) {
       const start = css.indexOf("--esc-stage-text-shadow:");
       const shadow = css.slice(start, css.indexOf(";", start));
       for (const [x, y] of [["-1px", "-1px"], ["1px", "-1px"], ["-1px", "1px"], ["1px", "1px"]]) {
@@ -106,7 +107,7 @@ describe("design token contrast", () => {
     }
   });
 
-  it("card ink holds 4.5:1 on a white card, a white button and a blush control or well", () => {
+  it("card ink holds 4.5:1 on cards, secondary buttons and fields", () => {
     for (const bg of ["--esc-card", "--esc-button", "--esc-button-hover", "--esc-blush", "--esc-blush-hover"]) {
       for (const name of ["--esc-card-ink", "--esc-card-ink-muted", "--esc-card-label"]) {
         expectText(token(name), token(bg), `${name} on ${bg}`);
@@ -118,13 +119,19 @@ describe("design token contrast", () => {
     expectText(token("--esc-on-button"), token("--esc-button"), "a button's label");
   });
 
-  it("the black button and the chosen pink hold 4.5:1 for their white labels", () => {
+  it("activity labels hold 4.5:1 on all three illustrated backgrounds", () => {
+    for (const bg of ["--esc-lilac", "--esc-pink", "--esc-gold"]) {
+      expectText(token("--esc-on-pastel"), token(bg), `on ${bg}`);
+    }
+  });
+
+  it("primary and selected actions hold 4.5:1 for their labels", () => {
     for (const bg of ["--esc-primary", "--esc-primary-hover"]) {
       expectText(token("--esc-on-primary"), token(bg), `on ${bg}`);
     }
     expectText(token("--esc-on-accent"), token("--esc-accent"), "a chosen label");
     expectText(token("--esc-on-accent-muted"), token("--esc-accent"), "a chosen sub line");
-    // The focus ring stays visible on the stage around a white button or a pink one,
+    // The focus ring stays visible on the stage around primary and secondary actions,
     // and against the dark rings that frame it over a spot of light.
     expectText(token("--esc-focus"), token("--esc-bg"), "focus on the stage", 3);
     expectText(token("--esc-focus"), halo, "focus against its dark rings", 3);

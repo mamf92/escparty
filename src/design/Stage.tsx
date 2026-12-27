@@ -258,6 +258,8 @@ export const paintLitBall = (
 
 /** Paint the ball and its spots on the lights canvas. */
 const paintLights = (canvas: HTMLCanvasElement, ball: BallBox, sparkle: boolean, lampX: number, lampY: number, phase: number) => {
+  // Encore uses the ambient shader alone. Avoid allocating a second full-screen canvas.
+  if (ball.size <= 0) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   // Soft spots and a small ball: 1.5x is as sharp as they look.
@@ -275,8 +277,6 @@ const paintLights = (canvas: HTMLCanvasElement, ball: BallBox, sparkle: boolean,
   const look = sparkle ? SPARKLE_BALL : CALM_BALL;
   const lamp = lampDirection(lampX, lampY);
   const { size, hang: top } = ball;
-  // A ball-less screen draws no ball and no spots: only Sparkle's sequins remain.
-  if (size <= 0) return;
   const left = (width - size) / 2;
   const centreY = top + size / 2;
 

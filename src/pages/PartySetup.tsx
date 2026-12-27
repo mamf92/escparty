@@ -425,7 +425,10 @@ const PartySetup = () => {
                     : <CalmLink onClick={() => navigate("/party")}>Back to the scoreboard party</CalmLink>
                 : <CalmLink onClick={() => navigate(-1)}>Back to {steps[step - 2]}</CalmLink>}
         >
-            <p className="esc-note">Step {step} of {last}</p>
+            <div className="setup-progress">
+                <p className="esc-note">Step {step} of {last}</p>
+                <progress className="round-progress" aria-label="Party setup" max={last} value={step} />
+            </div>
             <h2 className="esc-heading esc-question" id={`${ids}-q`} ref={heading} tabIndex={-1}>{steps[step - 1]}</h2>
             {step === 1 && (
                 <>

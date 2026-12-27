@@ -84,9 +84,10 @@ const PartyAwards = () => {
                         <Ground>
                             <Pane>
                                 {/* Your own award stands proud, and says so in words too. */}
-                                <Row elevation={mine ? "high" : "rest"}>
+                                <Row className="award-spotlight" elevation={mine ? "high" : "rest"}>
+                                    <span className="art art-star" aria-hidden="true" />
                                     <span className="calm-label">{award.for}</span>
-                                    <span>{award.title}</span>
+                                    <strong>{award.title}</strong>
                                     <span>{who}{mine && party.showNames ? " (that's you!)" : ""}</span>
                                     <span className="calm-sub">{award.detail}</span>
                                     <span className="calm-sub">{award.story}</span>

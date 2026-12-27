@@ -1,4 +1,4 @@
-import { countdownLabel } from "../../utils/quizTiming";
+import { countdownLabel, QUESTION_MS } from "../../utils/quizTiming";
 import { CalmNote } from "../CalmPage";
 import { Badge } from "../../design";
 import { VerdictBurst } from "./VerdictBurst";
@@ -51,12 +51,14 @@ export const QuizStatus = ({ questionNumber, questionCount, score, timeLeft, set
         <p className="quiz-count">Question {questionNumber} of {questionCount}</p>
         <Badge className="quiz-points-badge" label="Points" value={score} />
       </div>
+      <progress className="round-progress" aria-label="Quiz progress" max={questionCount} value={questionNumber} />
       {/* One slot for the clock and then the verdict, so the question below
           doesn't move when one replaces the other. */}
       <div className="quiz-slot">
         {!showVerdict && (
           <div
-            className="quiz-clock"
+            className="quiz-clock" data-urgent={timeLeft <= 3}
+            style={{ backgroundImage: `conic-gradient(var(--clock-ink) ${Math.max(0, Math.min(1, timeLeft * 1000 / QUESTION_MS))}turn, var(--esc-button) 0)` }}
             role="timer"
             aria-atomic="true"
             aria-label={timeLeft === 1 ? "1 second left" : `${timeLeft} seconds left`}

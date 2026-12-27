@@ -6,6 +6,11 @@ suite in `e2e/` drives the real app in Chromium against the Firestore
 emulator (`e2e.yml`, see "End-to-end" below). "Known gaps" below lists what's
 still missing.
 
+The Vitest setup mocks the Firebase app entry point for every suite.
+Importing a page can load an SDK dependency indirectly. Tests that exercise
+Firestore operations supply their own doubles. Browser tests use the real
+SDK with a demo project and the local emulator.
+
 ## Commands
 
 - `npm run test:e2e` — the Playwright suite in `e2e/`, with the Firestore

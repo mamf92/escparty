@@ -2,51 +2,57 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { HashRouter as Router, Outlet, Route, Routes } from "react-router-dom";
 import styled from "styled-components";
 import Home from "./pages/Home";
+
 import HostParty from "./pages/HostParty";
-import JoinParty from "./pages/JoinParty";
-import SelectDifficulty from "./pages/SelectDifficulty";
-import Quiz from "./components/Quiz";
-import QuizResults from "./pages/QuizResults";
-import Scoreboard from "./pages/Scoreboard";
-import MultiplayerLobby from "./pages/MultiplayerLobby";
-import Lobby from "./pages/Lobby";
-import MidQuizScoreboard from "./pages/MidQuizScoreboard";
-import HostObserverView from "./pages/HostObserverView";
 import UnderDevelopment from "./pages/UnderDevelopment";
-import QuizLibrary from "./pages/QuizLibrary";
-import QuizBuilder from "./pages/QuizBuilder";
-import PartyHome from "./pages/PartyHome";
-import PartySetup from "./pages/PartySetup";
-import PartyRoom from "./pages/PartyRoom";
-import PartyScreen from "./pages/PartyScreen";
-import PartyAwards from "./pages/PartyAwards";
-import NightSetup from "./pages/NightSetup";
-import NightHome from "./pages/NightHome";
-import NightScreen from "./pages/NightScreen";
 import MobileFrame from "./components/MobileFrame";
 import { DesignThemeProvider, Stage, ThemeSwitch } from "./design";
+
+// Keep the entry screen independent of the database and room code.
+const ContestEntries = lazy(() => import("./pages/ContestEntries"));
+const JoinParty = lazy(() => import("./pages/JoinParty"));
+const SelectDifficulty = lazy(() => import("./pages/SelectDifficulty"));
+const Quiz = lazy(() => import("./components/Quiz"));
+const QuizResults = lazy(() => import("./pages/QuizResults"));
+const Scoreboard = lazy(() => import("./pages/Scoreboard"));
+const MultiplayerLobby = lazy(() => import("./pages/MultiplayerLobby"));
+const Lobby = lazy(() => import("./pages/Lobby"));
+const MidQuizScoreboard = lazy(() => import("./pages/MidQuizScoreboard"));
+const HostObserverView = lazy(() => import("./pages/HostObserverView"));
+const QuizLibrary = lazy(() => import("./pages/QuizLibrary"));
+const QuizBuilder = lazy(() => import("./pages/QuizBuilder"));
+const PartyHome = lazy(() => import("./pages/PartyHome"));
+const PartySetup = lazy(() => import("./pages/PartySetup"));
+const PartyRoom = lazy(() => import("./pages/PartyRoom"));
+const PartyScreen = lazy(() => import("./pages/PartyScreen"));
+const PartyAwards = lazy(() => import("./pages/PartyAwards"));
+const NightSetup = lazy(() => import("./pages/NightSetup"));
+const NightHome = lazy(() => import("./pages/NightHome"));
+const NightScreen = lazy(() => import("./pages/NightScreen"));
 
 // Lazy so that three, react-three-fiber and leva stay out of the app's main
 // bundle. Only the demo route pays for them.
 const FabricQuizDemo = lazy(() => import("./fabric-ui/FabricQuizDemo"));
 
-// The app screens all live inside the phone frame. The Fabric UI demo is a
+// App screens use the responsive app shell. The Fabric UI demo is a
 // full bleed design concept, so it sits outside it.
 const FramedLayout = () => (
   <MobileFrame>
-    <Outlet />
+    <Suspense fallback={<p role="status" className="esc-note">Loading…</p>}>
+      <Outlet />
+    </Suspense>
   </MobileFrame>
 );
 
 // The party's big screen is for a TV across the room, so it fills the
-// window instead of sitting in the phone frame (#84). It keeps the theme
+// window instead of sitting in the app shell (#84). It keeps the theme
 // switch, so the host can put the TV in Sparkle too.
 const TvLayout = ({ children }: { children: ReactNode }) => (
   <TvScreen className="esc-app">
     <Stage />
     <TvScroll>
-      <TvBar><ThemeSwitch /></TvBar>
-      {children}
+      <TvBar><span className="encore-logo">ESCParty</span><ThemeSwitch /></TvBar>
+      <Suspense fallback={<p className="esc-note" role="status">Loading…</p>}>{children}</Suspense>
     </TvScroll>
   </TvScreen>
 );
@@ -64,17 +70,19 @@ const TvScroll = styled.div`
   inset: 0;
   z-index: 1;
   overflow-y: auto;
-  padding: 2rem 1.5rem;
+  padding: var(--esc-space-6) var(--esc-space-4);
 
   & > * {
-    max-width: 960px;
+    max-width: 75rem;
     margin: 0 auto;
   }
 `;
 
 const TvBar = styled.div`
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--esc-space-6);
 `;
 
 const FabricLoading = styled.div`
@@ -104,6 +112,7 @@ const App = () => {
           <Route path="/n/:code/screen" element={<TvLayout><NightScreen /></TvLayout>} />
           <Route element={<FramedLayout />}>
             <Route path="/" element={<Home />} />
+            <Route path="/entries" element={<ContestEntries />} />
             <Route path="/host" element={<HostParty />} />
             <Route path="/join" element={<JoinParty />} />
             <Route path="/join/:code" element={<JoinParty />} />

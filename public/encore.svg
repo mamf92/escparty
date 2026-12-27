@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>ESCParty</title>
+  <rect width="128" height="128" fill="#101014"/>
+  <g transform="translate(64 64) skewX(-9)" fill="none" stroke-width="9" stroke-linecap="round">
+    <path d="M-39 -9v18 M-26 -19v38" stroke="#ffbce1"/>
+    <path d="M-13 -26v52 M0 -22v44" stroke="#cab4ff"/>
+    <path d="M13 -27v54 M26 -19v38 M39 -9v18" stroke="#d7fc62"/>
+  </g>
+</svg>

@@ -1,3 +1,4 @@
+import { ScanLine } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CalmLink, CalmNote, CalmPage } from "../components/CalmPage";
@@ -87,7 +88,7 @@ const JoinParty = () => {
 
   return (
     <CalmPage
-      title="Join a party"
+      className="join-ticket" title="Join a party"
       subtitle="Type the four-letter code from the host's screen, or scan its QR code."
       footer={<CalmLink onClick={() => navigate("/")}>Back to ESCParty</CalmLink>}
       actions={previous && (
@@ -117,7 +118,7 @@ const JoinParty = () => {
             />
             {scanning && <QrScanner onScan={scanned} />}
             <Control disabled={checking} onClick={() => setScanning(open => !open)}>
-              {scanning ? "Stop scanning" : "Scan the QR code"}
+              <ScanLine size={20} aria-hidden="true" />{scanning ? "Stop scanning" : "Scan the QR code"}
             </Control>
           </Pane>
         </Ground>
