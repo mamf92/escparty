@@ -406,6 +406,18 @@ test("the single-player entry screens follow the surface rules", async ({ browse
     await page.context().close();
 });
 
+test("the Sparkle switch stays inside the header across navigation breakpoints", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page.getByRole("switch", { name: "Sparkle mode" }).click();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 430, 760, 761, 768, 820, 981, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const overflow = await page.locator(".encore-bar-inner").evaluate(el => el.scrollWidth - el.clientWidth);
+        expect(overflow, `header at ${width}px`).toBe(0);
+    }
+});
+
 test("the star filter responds to touch and respects live motion and contrast changes", async ({ browser }) => {
     const page = await (await browser.newContext({
         hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: "no-preference",

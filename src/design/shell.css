@@ -145,6 +145,10 @@
   .encore-tools { gap: .4rem; }
   .encore-nav a { padding-inline: .55rem; }
 }
+@media (min-width: 761px) and (max-width: 820px) {
+  /* Make room for the full switch where navigation first moves up. */
+  .encore-nav a { padding-inline: .4rem; }
+}
 @media (max-width: 760px) {
   .encore-bar-inner { min-height: 62px; }
   .encore-logo { font-size: 1.45rem; }
