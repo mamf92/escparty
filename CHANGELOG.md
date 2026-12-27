@@ -10,6 +10,7 @@
 
 ## [Unreleased]
 ### Changed
+- Sparkle mode now lights up the mirrored heart and chrome illustrations with touch-responsive starbursts and iridescent sequins. Reduced motion keeps the reflections still.
 - Rebuilt the interface for 2027 with responsive navigation, original mirrored heart artwork, shared controls for phone and TV, a quiz action bar and progress indicators. Load gameplay and room code on demand.
 - Added contest entry browsing, private personal ratings and rankings; added search, difficulty and country/scope rounds to the quiz library and country/scope filters to the question bank. No Firestore rule changes.
 ### Added

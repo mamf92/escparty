@@ -1,8 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders, screen, userEvent } from "../test/test-utils";
-import { Stage, paintLitBall } from "./Stage";
-import { RESTING_LIGHT, SPARKLE_BALL, ballSpots, lampDirection } from "./stageLights";
+import { Stage } from "./Stage";
 import { ThemeSwitch } from "./ThemeSwitch";
 
 afterEach(() => {
@@ -26,7 +25,7 @@ const motionSetting = (reduce: boolean) => {
 };
 
 describe("Stage", () => {
-  it("is decoration: hidden from assistive tech, with the ball's canvas", () => {
+  it("is decoration: hidden from assistive tech, with a lighting canvas", () => {
     const { container } = renderWithProviders(<Stage />);
     const stage = container.querySelector(".esc-stage");
     expect(stage).toHaveAttribute("aria-hidden", "true");
@@ -59,7 +58,7 @@ describe("Stage", () => {
     expect(still).not.toBe(moving);
   });
 
-  it("only turns in Sparkle with motion allowed: Calm and reduced motion are one still frame", async () => {
+  it("runs the light loop only in Sparkle with motion allowed", async () => {
     const frames = vi.fn(() => 1);
     vi.stubGlobal("requestAnimationFrame", frames);
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
@@ -92,61 +91,33 @@ describe("Stage", () => {
     add.mockRestore();
   });
 
-  it("paints no ball and no spots where the screen declares --esc-ball: none", () => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
-    const fillRect = vi.fn();
-    const ctx = new Proxy({ fillRect } as Record<string, unknown>, {
-      get: (target, key: string) => target[key] ?? vi.fn(),
-      set: () => true,
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => kind === "2d" ? ctx : null) as never);
-    // The screen's explicit flag (stage.css, `.calm-noball`), not a measured 0.
-    const real = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation(((el: Element) => {
-      const style = real(el);
-      return new Proxy(style, { get: (t, k) => (k === "getPropertyValue" ? (n: string) => (n === "--esc-ball" ? " none" : t.getPropertyValue(n)) : Reflect.get(t, k)) });
-    }) as never);
-
+  it("never allocates a drawing context in Calm", () => {
+    const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext");
     renderWithProviders(<Stage />);
-    expect(fillRect).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
+    expect(context).not.toHaveBeenCalled();
+    context.mockRestore();
   });
 
-  it("hangs the ball with no wire on any screen", () => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
-    const fillRect = vi.fn();
-    const ctx = new Proxy({ fillRect } as Record<string, unknown>, {
-      get: (target, key: string) => target[key] ?? (key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : vi.fn()),
-      set: () => true,
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => kind === "2d" ? ctx : null) as never);
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(96);
-    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(56);
-    // The old wire: a 2px strip down the stage's middle from its top edge.
-    const wires = () => fillRect.mock.calls.filter(([x, y, w]) => x === 199 && y === 0 && w === 2);
-
-    renderWithProviders(<Stage />);
-    expect(fillRect).toHaveBeenCalled();
-    expect(wires()).toHaveLength(0);
-    vi.restoreAllMocks();
-  });
-
-  it("paints every spot after the ball, so the light never slips behind it", () => {
-    const styles: string[] = [];
-    const ctx = new Proxy({} as Record<string, unknown>, {
-      get: (target, key: string) =>
-        key === "fillRect" ? () => styles.push(String(target.fillStyle)) : key === "createRadialGradient" ? () => ({ addColorStop: vi.fn() }) : (target[key] ?? vi.fn()),
-      set: (target, key: string, value) => ((target[key] = value), true),
-    }) as unknown as CanvasRenderingContext2D;
-    const lamp = lampDirection(RESTING_LIGHT.x, RESTING_LIGHT.y);
-    const view = { width: 390, height: 844, centreY: 104, radius: 48 };
-    const spots = ballSpots(SPARKLE_BALL, lamp, 0.4, view);
-    expect(spots.length).toBeGreaterThan(4);
-    paintLitBall(ctx, 147, 56, 96, SPARKLE_BALL, lamp, 0.4, spots);
-    // Each spot is two fills (its soft edge, then itself), and they come last.
-    const last = styles.slice(-2 * spots.length);
-    spots.forEach((spot, i) => expect(last[2 * i + 1]).toBe(`rgba(${spot.colour.join(", ")}, ${spot.alpha})`));
+  it("pauses the light loop in a hidden tab and releases it on unmount", () => {
+    motionSetting(false);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const frames = vi.fn(() => 17);
+    const cancel = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", frames);
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    localStorage.setItem("escparty-theme", "sparkle");
+    const { unmount } = renderWithProviders(<Stage />);
+    expect(frames).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cancel).toHaveBeenCalledWith(17);
+    expect(frames).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(frames).toHaveBeenCalledTimes(2);
+    cancel.mockClear();
+    unmount();
+    expect(cancel).toHaveBeenCalledWith(17);
+    hidden.mockRestore();
   });
 });

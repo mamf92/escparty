@@ -1,3 +1,4 @@
+import { EncoreArt } from "../design/StarFilter";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Player, Room, listenToRoom, markPlayerAtMidQuiz } from "../utils/roomsFirestore";
@@ -283,6 +284,7 @@ const MidQuizScoreboard = () => {
       <Ground>
         <Pane>
           <Row elevation="high">
+            <EncoreArt art="star" />
             <span className="calm-label">Your score so far</span>
             <span className="esc-hero-number">{points(myScore)}</span>
           </Row>

@@ -211,7 +211,7 @@ describe("Lobby", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Leave the waiting room" }));
     expect(mocks.removePlayerFromRoom).toHaveBeenCalledWith("ABBA", loreen);
     // Leaves even when that write fails.
-    expect(screen.getByText(/at \/multiplayer/)).toBeInTheDocument();
+    expect(await screen.findByText(/at \/multiplayer/)).toBeInTheDocument();
   });
 
   it("takes a guest out of the room when they leave through the brand", async () => {
@@ -318,7 +318,7 @@ describe("Lobby", () => {
       act(() => mocks.onRoom(room({ nightCode: "NITE" })));
       await userEvent.setup().click(screen.getByRole("button", { name: "Leave the waiting room" }));
       expect(mocks.removePlayerFromRoom).toHaveBeenCalledWith("ABBA", loreen);
-      expect(screen.getByText(/at \/n\/NITE/)).toBeInTheDocument();
+      expect(await screen.findByText(/at \/n\/NITE/)).toBeInTheDocument();
     });
 
     it("takes the host who leaves back to the night", async () => {

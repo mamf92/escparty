@@ -1,10 +1,9 @@
 /*
- * The disco ball over the stage, and the spots of light it throws
- * (docs/design/design-system.md, "Themes and the stage"). Pure maths, so it can be
- * tested without a canvas: Stage.tsx paints what these return.
+ * The loader's disco ball and the spots of light it throws. The geometry is
+ * independent of the canvas used by loaderBall.ts.
  *
  * The ball is a sphere of flat mirror facets on a latitude/longitude grid.
- * Each facet is lit by a lamp (in Sparkle, wherever the pointer is) and
+ * Each facet is lit by a lamp and
  * throws one spot of light into the room, where the lamp's ray reflects
  * off it. Turning the ball (`phase`) moves both together.
  */
@@ -29,7 +28,7 @@ export type BallLook = {
   /**
    * How strongly light shows in front of the ball, as glare on its glass:
    * 0 none, 1 full. Spots whose centre falls over the ball's disc are
-   * brightened by it, and Stage.tsx lays a soft glow over the ball.
+   * brightened by it, and loaderBall.ts lays a soft glow over the ball.
    */
   glare: number;
 };

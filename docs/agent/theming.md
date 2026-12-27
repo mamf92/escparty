@@ -14,12 +14,20 @@ before first paint. DesignThemeProvider keeps both in sync with the
 Sparkle mode switch in the app bar and on TV.
 
 - tokens.css defines shared colours and typography. Only the screen
-  and text shadow change in Sparkle. contrast.test.ts verifies this.
+  and text shadow tokens change in Sparkle. contrast.test.ts verifies this.
 - surface.css draws the graphite cards, slate controls, lime primary
   and violet selection from semantic component states.
-- Stage.tsx renders subdued WebGL sequins for Sparkle. The app disables
-  the canvas ball. Home uses a static mirrored heart in both modes.
-  Reduced motion freezes the shader. Calm is the default.
+- Stage.tsx uses sequinFabric.ts to draw the iridescent backdrop once
+  per size and update reflections on a separate canvas. A pointer or
+  finger moves the light. The animation loop pauses in hidden tabs.
+- StarFilter.tsx adds a starburst to local highlights in the mirrored
+  heart. Use EncoreArt for the headphones, record and star so their
+  reflections stay aligned with the sprite. highlights.ts samples each
+  crop once and caches normalised coordinates. Keep the crops in sync
+  with home.css. Only the decorative app artwork is sampled.
+- sparkle.css lights the switch, artwork, chrome and primary actions.
+  Reduced motion keeps a static frame and disables the interactive
+  flares. Forced colours hide the stage and flares. Calm is the default.
 - shell.css, home.css and screens.css handle layout. main.tsx imports
   the ordered styles once via design-system.css. Keep all palette
   values under src/design, as enforced by designGuard.test.ts.
@@ -54,5 +62,4 @@ cards, slate controls, selected tiles, visible text hierarchy and markers.
 The measurements are attached to the Playwright report. Add a
 `judge()` call when you build a new screen. Sparkle's contrast is checked
 from its tokens (`src/design/contrast.test.ts`), and `e2e/theme.spec.ts`
-checks the switch: it turns Sparkle on (the sequin canvas appears),
-survives a reload, and stops animating with reduced motion.
+checks the switch, touch response, persistence, reduced motion and forced colours.

@@ -1,3 +1,4 @@
+import { EncoreArt } from "../design/StarFilter";
 import { useNavigate } from "react-router-dom";
 import { CalmLink, CalmPage } from "../components/CalmPage";
 import { ChoiceCard, ChoiceGrid, Ground } from "../design";
@@ -26,17 +27,17 @@ const HostParty = () => {
         <Ground>
           <ChoiceGrid columns={1} role="group" aria-label="What to host">
             <ChoiceCard
-              className="menu-phones" title="Host a quiz"
+              illustration={<EncoreArt art="phones" />} title="Host a quiz"
               sub="Everyone answers on their phone, live"
               onClick={() => navigate("/multiplayer", { state: { step: "host" } })}
             />
             <ChoiceCard
-              className="menu-record" title="Host a scoreboard"
+              illustration={<EncoreArt art="record" />} title="Host a scoreboard"
               sub="Rate every act together, see who called the winner"
               onClick={() => navigate("/party/new")}
             />
             <ChoiceCard
-              className="menu-star" title="Host a party night"
+              illustration={<EncoreArt art="star" />} title="Host a party night"
               sub="One code all evening for quizzes and scoreboards"
               onClick={() => navigate("/n/new")}
             />

@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Sparkle, Sparkles } from "lucide-react";
 import { cx } from "./cx";
 import { useDesignTheme } from "./useDesignTheme";
 
@@ -20,7 +20,7 @@ export const ThemeSwitch = ({ className }: { className?: string }) => {
     >
       <Sparkles size={18} aria-hidden="true" /><span className="switch-text">Sparkle mode</span>
       <span className="esc-theme-switch-track" aria-hidden="true">
-        <span className="esc-theme-switch-thumb">✦</span>
+        <span className="esc-theme-switch-thumb"><Sparkle size={14} fill="currentColor" /></span>
       </span>
     </button>
   );

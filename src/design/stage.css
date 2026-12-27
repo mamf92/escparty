@@ -1,11 +1,4 @@
-/*
-  The stage behind every screen (docs/design/design-system.md, "Themes and the
-  stage"): <Stage /> paints a disco ball and its spots of light, and in
-  Sparkle a floor of pink sequins, on canvases that sit behind the
-  scrolling content and never take the pointer. The stage's colour itself
-  is `--esc-screen`, painted by the screen the stage sits in.
-*/
-
+/* The two decorative layers sit behind scrolling content. */
 .esc-stage {
   position: absolute;
   inset: 0;
@@ -22,19 +15,7 @@
   display: block;
 }
 
-.esc-app { container-type: inline-size; --esc-ball: none; --esc-ball-size: 0px; --esc-ball-hang: 0px; }
-.esc-stage-ball {
-  position: absolute;
-  top: var(--esc-ball-hang);
-  left: 0;
-  width: var(--esc-ball-size);
-  height: 0;
-  visibility: hidden;
-}
-
-/* Sparkle retains the live shader but reads as ambient lighting, not a busy floor. */
-.esc-stage-sequins { opacity: 0.18; }
-.esc-stage-lights { opacity: 0.95; }
+.esc-app { container-type: inline-size; }
 
 .esc-app .calm-compact .esc-title {
   font-size: var(--esc-text-heading);
