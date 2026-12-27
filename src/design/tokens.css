@@ -88,8 +88,6 @@
   --esc-tile-chosen-lift: inset 0 0 0 1px #b89bee;
   --esc-disabled: #282731;
   --esc-on-disabled: #aaa7ba;
-  --esc-switch-on: #d7fc62;
-  --esc-on-switch: #14141a;
   --esc-switch-ring: inset 0 0 0 1px #ffffff29;
   color-scheme: dark;
 }

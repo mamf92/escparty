@@ -11,8 +11,8 @@ body {
 }
 
 /*
-  Stage text: a spot of light (or, in Sparkle, a bright sequin) can land
-  behind it, so in both themes it carries a solid dark outline
+  A bright sequin can land behind stage text in Sparkle.
+  Protect it with a solid dark outline
   (`--esc-stage-text-shadow`), which contrast.test.ts holds it to. Surfaces
   set their own text-shadow back to none.
 */
@@ -245,45 +245,37 @@ body {
 .esc-theme-switch-track {
   position: relative;
   display: inline-block;
-  width: 40px;
-  height: 22px;
-  border-radius: 11px;
-  background: var(--esc-disabled);
+  width: 52px;
+  height: 28px;
+  border-radius: 20px;
+  background: #494851;
   box-shadow: var(--esc-switch-ring);
 }
-
 .esc-theme-switch-thumb {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 3px;
+  left: 3px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  font-size: 10px;
-  line-height: 1;
   color: transparent;
-  text-shadow: none;
-  background: var(--esc-button);
-  box-shadow: none;
-  transition: transform var(--esc-press);
+  background: var(--esc-title);
+  box-shadow: 0 1px 4px #18101e66;
+  transition: transform 320ms cubic-bezier(.27, 1.55, .52, 1);
 }
-
 .esc-theme-switch[aria-checked="true"] .esc-theme-switch-track {
-  background: var(--esc-switch-on);
+  background: linear-gradient(120deg, #ffa8e6 3%, #c2acff 39%, #99ecff 68%, #fff8cc);
+  box-shadow: inset 0 1px 2px #fff9, 0 0 14px #b28aff77;
 }
-
 .esc-theme-switch[aria-checked="true"] .esc-theme-switch-thumb {
-  transform: translateX(18px);
-  color: var(--esc-on-switch);
+  transform: translateX(24px);
+  color: #fff;
+  background: #341a68;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .esc-theme-switch-thumb {
-    transition: none;
-  }
-}
+.esc-theme-switch > svg { color: var(--esc-lilac); }
+.esc-theme-switch[aria-checked="true"] > svg { color: #acebff; }
 
 /* Said to screen readers only. */
 .esc-visually-hidden {

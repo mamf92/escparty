@@ -21,8 +21,8 @@ import { answerOptions, hostNight, hostParty, joinNightAs, joinParty, rateActs }
  *   - nothing moves with reduced motion;
  *   - the check and cross colours stay a small share of the surface.
  *
- * Sparkle dresses the same surfaces and only changes the stage behind
- * them; its contrast is checked from the tokens (src/design/contrast.test.ts),
+ * Sparkle lights the stage, chrome artwork and switch. Contrast is
+ * checked from the tokens (src/design/contrast.test.ts),
  * and the last tests here check the switch and the stage.
  */
 
@@ -293,8 +293,9 @@ test("the home screen follows the surface rules, and re-skins in Sparkle", async
     // Home re-skins with the switch like every other screen: same hierarchy and artwork.
     await page.getByRole("switch", { name: "Sparkle mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sparkle");
-    // Sparkle only changes the stage: the sequin floor appears behind the
-    // artwork, and the two ways in stay the same buttons.
+    // Reflections sit on the artwork, and the two ways in stay the same buttons.
+    await expect(page.locator(".home-art-layer .star-field i").first()).toBeVisible();
+    await expect(page.locator(".activity .star-field:has(i)")).toHaveCount(3);
     await expect(page.locator(".esc-stage .esc-stage-sequins")).toHaveCount(1);
     await judge(page, "home-sparkle");
     const controls = page.getByRole("group", { name: "Where to start" }).getByRole("button");
@@ -405,6 +406,50 @@ test("the single-player entry screens follow the surface rules", async ({ browse
     await page.context().close();
 });
 
+test("the Sparkle switch stays inside the header across navigation breakpoints", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page.getByRole("switch", { name: "Sparkle mode" }).click();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 430, 760, 761, 768, 820, 981, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const overflow = await page.locator(".encore-bar-inner").evaluate(el => el.scrollWidth - el.clientWidth);
+        expect(overflow, `header at ${width}px`).toBe(0);
+    }
+});
+
+test("the star filter responds to touch and respects live motion and contrast changes", async ({ browser }) => {
+    const page = await (await browser.newContext({
+        hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: "no-preference",
+    })).newPage();
+    await page.goto("/");
+    const toggle = page.getByRole("switch", { name: "Sparkle mode" });
+    await expect(page.locator(".star-field")).toHaveCount(0);
+    await toggle.press("Space");
+    const peak = page.locator(".home-art-layer .star-field i").first();
+    await expect(peak).toBeVisible();
+    await expect(peak).toHaveCSS("animation-name", "sparkle-peak");
+    await expect(peak).toHaveCSS("pointer-events", "none");
+    const point = await peak.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    });
+    await page.touchscreen.tap(point.x, point.y);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().some(a => a.id === "sparkle-brush"))).toBe(true);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(peak).toHaveCSS("animation-name", "none");
+    await page.touchscreen.tap(point.x, point.y);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(peak).toBeHidden();
+    await expect(page.locator(".esc-stage")).toBeHidden();
+    await page.emulateMedia({ forcedColors: "none", reducedMotion: "no-preference" });
+    await toggle.tap();
+    await expect(page.locator(".star-field, .esc-stage-sequins")).toHaveCount(0);
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await page.context().close();
+});
+
 test("Sparkle mode switches every screen, is remembered, and keeps still with reduced motion", async ({ browser }) => {
     const page = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
     await page.goto("/#/quizzes");
@@ -414,7 +459,6 @@ test("Sparkle mode switches every screen, is remembered, and keeps still with re
 
     await toggle.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sparkle");
-    // Sparkle swaps the stage only: the sequin floor appears behind the ball.
     await expect(page.locator(".esc-stage .esc-stage-sequins")).toHaveCount(1);
 
     // Remembered across a reload, with no flash of Calm first.
@@ -422,7 +466,7 @@ test("Sparkle mode switches every screen, is remembered, and keeps still with re
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sparkle");
     await expect(page.getByRole("switch", { name: "Sparkle mode" })).toHaveAttribute("aria-checked", "true");
 
-    // Reduced motion: the ball and sequins are there, but nothing animates.
+    // The fabric and its highlights are both still with reduced motion.
     await expect(page.locator(".esc-stage canvas")).toHaveCount(2);
     const running = await page.evaluate(() => document.getAnimations().length);
     expect(running).toBe(0);

@@ -54,8 +54,8 @@ const tileOf = (name: string) => {
 // The brightest spot of the stage's gradient in either theme.
 const stage = brightest([...stops(calm, "--esc-screen"), ...stops(glam, "--esc-screen")]);
 /*
- * Over that gradient Stage.tsx paints the ball's spots of light and, in
- * Sparkle, sequin highlights, which can be anything up to white. So a tile
+ * In Sparkle, Stage.tsx paints sequin highlights over the gradient.
+ * The reflections can be anything up to white. So a tile
  * is checked frosted over white, and text straight on the stage leans on
  * its dark halo (`--esc-stage-text-shadow`) wherever a spot lands.
  */
@@ -75,7 +75,7 @@ const expectText = (fg: Rgb | string, bg: Rgb | string, label: string, floor = 4
 };
 
 describe("design token contrast", () => {
-  it("the two themes share every material but the stage", () => {
+  it("only stage and text shadow tokens change in Sparkle", () => {
     const names = [...glam.matchAll(/(--esc-[a-z0-9-]+):/g)].map(m => m[1]);
     expect(names.sort()).toEqual(["--esc-screen", "--esc-stage-text-shadow"]);
   });

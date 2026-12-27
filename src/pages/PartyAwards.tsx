@@ -1,3 +1,4 @@
+import { EncoreArt } from "../design/StarFilter";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CalmLink, CalmNote, CalmPage } from "../components/CalmPage";
@@ -85,7 +86,7 @@ const PartyAwards = () => {
                             <Pane>
                                 {/* Your own award stands proud, and says so in words too. */}
                                 <Row className="award-spotlight" elevation={mine ? "high" : "rest"}>
-                                    <span className="art art-star" aria-hidden="true" />
+                                    <EncoreArt art="star" />
                                     <span className="calm-label">{award.for}</span>
                                     <strong>{award.title}</strong>
                                     <span>{who}{mine && party.showNames ? " (that's you!)" : ""}</span>

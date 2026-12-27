@@ -1,3 +1,4 @@
+import { EncoreArt } from "../design/StarFilter";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CalmLink, CalmPage } from "../components/CalmPage";
@@ -119,7 +120,7 @@ const Scoreboard = () => {
             <Pane as="ol" aria-label="Your runs">
                 {sortedScores.length === 0 ? (
                     <Row as="li" className="empty-score">
-                        <span className="art art-star" aria-hidden="true" />
+                        <EncoreArt art="star" />
                         <span className="calm-row">
                             <span>No runs yet</span>
                         </span>

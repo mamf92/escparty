@@ -79,16 +79,11 @@ Mostly not small reusable pieces, despite the folder name:
 
 ## `src/fabric-ui/`
 
-The Sparkle theme's WebGL rendering implementation: a `react-three-fiber`
-displaced height field, plus a DOM overlay for real interactive elements.
-It's a parallel module with its own README (`src/fabric-ui/README.md`) and
-its own demo route (`/fabric-ui`), lazy-loaded so `three`/`@react-three/fiber`/
-`leva` never land in the main bundle. As of this writing it is a standalone
-proof-of-concept demo, not yet confirmed wired into the live app pages —
-check current usage before assuming it renders the real quiz flow. Its
-colours are its own (`palette.ts`, the app's pre-design-system colours), so
-it is exempt from the design guard. Design details belong in
-`.claude/skills/escparty-sparkle/`, not here.
+The standalone WebGL demo at `/fabric-ui` uses a `react-three-fiber`
+height field and a DOM overlay for interactive elements. The lazy route
+keeps `three`, `@react-three/fiber` and `leva` out of the main bundle.
+The demo has its own palette, design rules and README. The live Sparkle
+theme lives under `src/design/`.
 
 ## `src/data/`
 
@@ -228,21 +223,20 @@ the local emulator only when `isDevelopmentEnvironment()` is true **and**
 
 ## `src/design/`
 
-The design system (rules: `docs/design/design-system.md`). `tokens.css`
-holds every colour, font, size, radius, material and shadow (Sparkle,
-via `data-theme` on `<html>`, only changes the stage); `surface.css` draws
-the surface classes as cards, buttons, tiles and the lime primary action;
-`stage.css` places the stage behind the page. `shell.css`, `home.css` and
-`screens.css` cover responsive navigation, discovery and task layouts.
-`base.css` the page chrome classes (`esc-title`, `esc-note`, `esc-link`),
-the theme switch and the forced-colours / more-contrast rules;
-`design-system.css` imports them all once, from `main.tsx`.
-`DesignThemeProvider`/`useDesignTheme` hold the active theme,
-`ThemeSwitch` is the app bar's Sparkle mode switch, `Stage` the
-ambient Sparkle backdrop (canvas and WebGL, its
-maths in `stageLights.ts`), and `Surface.tsx` the `Ground`/`Pane`/`Control`/
-`Row`/`Field` primitives screens are built from; `useRovingTabs` wires a
-tablist of `Control`s and its tab panel.
+The design system follows `docs/design/design-system.md`.
+`design-system.css` orders the styles imported once from `main.tsx`.
+
+- `tokens.css` holds shared colours, type, radii, materials and shadows.
+  `surface.css` styles cards, buttons, tiles and primary actions.
+  `base.css` covers page chrome, the switch and accessibility styles.
+  `shell.css`, `home.css` and `screens.css` handle responsive layouts.
+- `DesignThemeProvider` and `useDesignTheme` hold the theme chosen via
+  `ThemeSwitch`. `Stage` renders the two Canvas 2D layers behind the page
+  with `sequinFabric.ts`. `StarFilter` samples local art via `highlights.ts`
+  and positions the flares styled in `sparkle.css`. The loader uses
+  `loaderBall.ts` and `stageLights.ts`. See `theming.md` for motion rules.
+- `Surface.tsx` provides `Ground`, `Pane`, `Control`, `Row` and `Field`.
+  `useRovingTabs` wires a tablist of controls and its tab panel.
 
 ## `src/test/`
 

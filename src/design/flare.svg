@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="-120 -120 240 240">
+  <defs>
+    <radialGradient id="halo">
+      <stop stop-color="white"/>
+      <stop offset=".13" stop-color="#fff5ff" stop-opacity=".85"/>
+      <stop offset=".38" stop-color="#c5eaff" stop-opacity=".32"/>
+      <stop offset=".65" stop-color="#da97ff" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#e1aeff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#8fdaff" stop-opacity="0"/>
+      <stop offset=".18" stop-color="#9bfaff" stop-opacity=".84"/>
+      <stop offset=".41" stop-color="white"/>
+      <stop offset=".6" stop-color="white"/>
+      <stop offset=".84" stop-color="#ffbfff" stop-opacity=".87"/>
+      <stop offset="1" stop-color="#f9b9ff" stop-opacity="0"/>
+    </linearGradient>
+    <path id="ray" d="M-120 0 Q-18 -1 -9 -5 Q0 -11 9 -5 Q18 -1 120 0 Q18 1 9 5 Q0 11 -9 5 Q-18 1 -120 0" fill="url(#edge)"/>
+  </defs>
+  <circle r="82" fill="url(#halo)"/>
+  <g transform="rotate(18)">
+    <use href="#ray"/>
+    <use href="#ray" transform="rotate(90)"/>
+    <use href="#ray" transform="rotate(45) scale(.5 .44)"/>
+    <use href="#ray" transform="rotate(135) scale(.5 .44)"/>
+  </g>
+  <circle r="7" fill="white"/>
+</svg>

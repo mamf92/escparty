@@ -4,6 +4,7 @@ import { cx } from "./cx";
 
 type ChoiceCardProps = {
   title: ReactNode;
+  illustration?: ReactNode;
   /** A short tag over the title (e.g. "Easy"). */
   tag?: ReactNode;
   /** A line of detail under the title (e.g. "10 Qs · ca. 3 min"). */
@@ -18,8 +19,9 @@ type ChoiceCardProps = {
  * description. A `Control` underneath, so it is a dark tile that turns pink
  * when chosen. Give it `role="radio"` and `aria-checked` inside a radio group.
  */
-export const ChoiceCard = ({ title, tag, meta, sub, chosen, className, ...props }: ChoiceCardProps) => (
+export const ChoiceCard = ({ title, illustration, tag, meta, sub, chosen, className, ...props }: ChoiceCardProps) => (
   <Control block chosen={chosen} className={cx("esc-choice-card", className)} {...props}>
+    {illustration}
     {tag && <span className="esc-choice-tag">{tag}</span>}
     <span className="esc-choice-title">{title}</span>
     {meta && <span className="calm-sub">{meta}</span>}

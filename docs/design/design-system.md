@@ -52,14 +52,17 @@ selected choices. Reserve the lilac, pink and gold panels for discovery.
 
 The stage and objects in public/art are original WebP artwork. The heart
 is decorative. The three illustrations share one transparent sprite.
-Use the art, art-record and art-star classes so cropping stays consistent.
+Use EncoreArt to keep the crop and its reflections together.
 Use Lucide for functional icons with a text label or accessible name.
 Keep layout in shell.css, home.css and screens.css, with shared controls
 in surface.css. The design-system.css entry point orders these files.
 
-Calm is the initial graphite canvas. Sparkle adds ambient sequins on a
-violet backdrop. The switch persists across reloads. Preserve reduced motion,
-forced colours and increased contrast. The standalone Fabric demo at
+Calm is the initial graphite canvas. Sparkle adds overlapping pearly
+sequins and camera-style starbursts on the brightest parts of the artwork.
+Touch or hover over the heart to light up a mirror. Keep text, answer
+states and QR codes clear of flares. The switch persists across reloads.
+Reduced motion keeps the reflections still. Forced colours hide decorative
+layers and preserve a visible switch. The standalone Fabric demo at
 `/fabric-ui` remains a separate experiment.
 
 ## Interaction and accessibility

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FPS, MAX_STEP, paintLitBall, usePrefersStill } from "./Stage";
+import { FPS, usePrefersStill } from "./motion";
+import { paintLitBall } from "./loaderBall";
 import { CALM_BALL, RESTING_LIGHT, SPARKLE_BALL, SPIN, ballSpots, lampDirection } from "./stageLights";
 import { useDesignTheme } from "./useDesignTheme";
 
 /*
- * The wait (docs/design/design-system.md, "States"): a small disco ball,
- * painted from the same facets as the stage's, and a short line of text,
- * over the whole screen while it waits on the network. The overlay
+ * The wait (docs/design/design-system.md, "States"): a small disco ball
+ * and a short line of text appear while the network is busy. The overlay
  * covers and blocks the page beneath, so a tap can't start a second thing
  * (and the page's content is inert, so neither can a key), and the line is
  * announced to a screen reader through a status region that is mounted
@@ -17,24 +17,20 @@ import { useDesignTheme } from "./useDesignTheme";
  * wait that must leave the page's own exits usable (a guest waiting on the
  * host can still go back): no portal, no scrim, nothing inert.
  *
- * The ball catches the light like the stage's: the spots its facets throw
- * that land over it show as glare on its glass (only those, as the wait
- * has no stage of its own around it).
+ * Reflections that cross the ball appear as glare on the glass.
  *
  * - Calm, reduced motion and forced colours: the ball hangs still.
- * - Sparkle: the ball turns, a few times faster than the stage's.
+ * - Sparkle: the ball turns.
  */
 
 /** The ball's diameter in CSS pixels. */
 const SIZE = 88;
-/** How much faster than the stage's ball it turns, so a wait looks busy. */
+/** Limit the step after a hidden tab resumes. */
+const MAX_STEP = .1;
 const SPEED = 6;
 /** The lamp never moves here, so its direction is worked out once. */
 const LAMP = lampDirection(RESTING_LIGHT.x, RESTING_LIGHT.y);
-/**
- * The phone-sized stage the ball's spots are worked out on, with the ball
- * where the stage hangs its own, so its glare matches the stage's.
- */
+/** Compute reflections in a phone-sized viewport. */
 const VIEW = { width: 390, height: 844, centreY: 56 + SIZE / 2, radius: SIZE / 2 };
 /** The page content the app frame makes inert while we wait (MobileFrame.tsx). */
 const CONTENT = ".esc-content";

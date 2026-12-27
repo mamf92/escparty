@@ -1,3 +1,4 @@
+import { EncoreArt } from "../design/StarFilter";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CalmLink, CalmNote, CalmPage } from "../components/CalmPage";
@@ -153,6 +154,7 @@ const QuizResults = () => {
         <Ground>
           <Pane>
             <Row elevation="high">
+              <EncoreArt art="star" />
               <span className="calm-label">You scored</span>
               <span className="esc-hero-number">{points(gameData.score)}</span>
             </Row>

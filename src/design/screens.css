@@ -7,9 +7,7 @@
 .esc-app .lycra.is-static.is-high .calm-row, .esc-app .esc-hero-number { color: var(--esc-primary); }
 .esc-app .esc-hero-number { letter-spacing: 0; line-height: 1; }
 .esc-app .lycra.is-static:has(.esc-hero-number) { text-align: center; padding: 2rem 1rem; border-radius: 24px; }
-.esc-app .lycra.is-static:has(.esc-hero-number)::before, .esc-app .host-menu .esc-choice-card::before {
-  content: "";
-  background: url("/art/objects.webp") no-repeat right center / 309% auto;
+.esc-app .lycra.is-static:has(.esc-hero-number) .art, .esc-app .host-menu .esc-choice-card .art {
   width: 5rem;
   aspect-ratio: 1;
   align-self: center;
@@ -50,9 +48,7 @@
   font: 750 clamp(1.2rem, 2.2vw, 1.6rem)/1.1 var(--esc-font-display);
   letter-spacing: 0;
 }
-.esc-app .host-menu .esc-choice-card::before { width: clamp(6rem, 12vw, 9.5rem); }
-.esc-app .host-menu .menu-phones::before { background-position: left center; }
-.esc-app .host-menu .menu-record::before { background-size: 295% auto; background-position: 51% center; }
+.esc-app .host-menu .esc-choice-card .art { width: clamp(6rem, 12vw, 9.5rem); }
 .solo-level i { display: flex; align-items: flex-end; gap: 5px; height: 48px; margin-bottom: 1.4rem; }
 .solo-level b { width: 13px; height: 45%; border-radius: 5px; background: var(--esc-button-hover); }
 .solo-level b:nth-child(2) { height: 72%; }
@@ -71,7 +67,7 @@
     justify-content: center;
     gap: .4rem;
   }
-  .esc-app .host-menu .esc-choice-card::before, .solo-level i {
+  .esc-app .host-menu .esc-choice-card .art, .solo-level i {
     position: absolute;
     top: 50%;
     left: 1rem;
